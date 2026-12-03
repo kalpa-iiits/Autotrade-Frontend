@@ -738,6 +738,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/strategies/{instance_id}/latency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latency Summary
+         * @description p50/p95 execution latency from monotonic traces; never uses broker wall clocks.
+         */
+        get: operations["latency_summary_api_strategies__instance_id__latency_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -842,6 +862,27 @@ export interface components {
             symbol?: string | null;
             /** Timeframe */
             timeframe?: string | null;
+        };
+        /** LatencyMetric */
+        LatencyMetric: {
+            /** Samples */
+            samples: number;
+            /** P50 Ms */
+            p50_ms: number | null;
+            /** P95 Ms */
+            p95_ms: number | null;
+            /** Max Ms */
+            max_ms: number | null;
+        };
+        /** LatencySummary */
+        LatencySummary: {
+            /** Window Signals */
+            window_signals: number;
+            /** Measured Signals */
+            measured_signals: number;
+            submit: components["schemas"]["LatencyMetric"];
+            acknowledgement: components["schemas"]["LatencyMetric"];
+            fill: components["schemas"]["LatencyMetric"];
         };
         /** Me */
         Me: {
@@ -2478,6 +2519,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latency_summary_api_strategies__instance_id__latency_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                instance_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LatencySummary"];
                 };
             };
             /** @description Validation Error */

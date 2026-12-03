@@ -324,6 +324,22 @@ export interface Signal {
   outcome: string
   message: string | null
   order_id: string | null
+  timings: Record<string, unknown>
+}
+
+export interface LatencyMetric {
+  samples: number
+  p50_ms: number | null
+  p95_ms: number | null
+  max_ms: number | null
+}
+
+export interface LatencySummary {
+  window_signals: number
+  measured_signals: number
+  submit: LatencyMetric
+  acknowledgement: LatencyMetric
+  fill: LatencyMetric
 }
 
 export interface Candle {

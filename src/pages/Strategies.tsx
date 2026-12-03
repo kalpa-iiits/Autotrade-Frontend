@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useNavigate } from 'react-router-dom'
 import { brokerTitle, needsLogin, startBrokerLogin, useCurrentAccount } from '../accounts'
 import { api, errorMessage, unwrap } from '../api/client'
-import type { Account, CatalogStrategy, Instance, OrdersMessage, Pagination, Signal } from '../api/types'
+import type { Account, CatalogStrategy, Instance, LatencyMetric, LatencySummary, OrdersMessage, Pagination, Signal } from '../api/types'
 import { Sparkline } from '../components/charts'
 import { Icon } from '../components/icons'
 import { Page } from '../components/Page'
@@ -555,15 +555,33 @@ function SignalList({ instanceId, pushed }: { instanceId: number; pushed: Signal
     () => unwrap<Signal[]>(api.GET('/api/strategies/{instance_id}/signals', { params: { path: { instance_id: instanceId }, query: { limit: 100 } } })),
     [instanceId],
   )
+  const latency = useLoad(
+    () => unwrap<LatencySummary>(api.GET('/api/strategies/{instance_id}/latency', { params: { path: { instance_id: instanceId }, query: { limit: 100 } } })),
+    [instanceId],
+  )
 
   useEffect(() => {
-    if (pushed) signals.setData((s) => (s?.some((x) => x.id === pushed.id) ? s : [pushed, ...(s ?? [])]))
+    if (pushed) {
+      signals.setData((s) => (s?.some((x) => x.id === pushed.id) ? s : [pushed, ...(s ?? [])]))
+      const refresh = window.setTimeout(() => void latency.reload(), 1000)
+      return () => window.clearTimeout(refresh)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pushed])
 
   return (
     <>
       <ErrorBox error={signals.error} />
+      <ErrorBox error={latency.error} />
+      {latency.data && latency.data.measured_signals > 0 && (
+        <Note>
+          Execution latency across {latency.data.measured_signals} measured order{latency.data.measured_signals === 1 ? '' : 's'}:
+          {' '}submit {latencyLabel(latency.data.submit)}, acknowledgement {latencyLabel(latency.data.acknowledgement)}, fill {latencyLabel(latency.data.fill)}.
+        </Note>
+      )}
+      {latency.data && latency.data.window_signals > 0 && latency.data.measured_signals === 0 && (
+        <Note tone="warn">Latency measurement is ready. Existing orders predate monotonic tracing; results will appear after the next live order.</Note>
+      )}
       {signals.data?.length === 0 && <Empty>No signals yet. Start the strategy and they show up here as it trades.</Empty>}
       {!!signals.data?.length && (
         <div className="table-wrap">
@@ -600,4 +618,15 @@ function SignalList({ instanceId, pushed }: { instanceId: number; pushed: Signal
       )}
     </>
   )
+}
+
+function latencyLabel(metric: LatencyMetric): string {
+  if (!metric.samples || metric.p50_ms === null || metric.p95_ms === null) return 'waiting for data'
+  return `p50 ${fmtLatency(metric.p50_ms)}, p95 ${fmtLatency(metric.p95_ms)}`
+}
+
+function fmtLatency(ms: number): string {
+  if (ms < 1) return `${Math.round(ms * 1000)}µs`
+  if (ms < 100) return `${ms.toFixed(1)}ms`
+  return `${Math.round(ms)}ms`
 }
