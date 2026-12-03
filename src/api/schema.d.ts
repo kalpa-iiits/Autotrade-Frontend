@@ -237,8 +237,9 @@ export interface paths {
         put?: never;
         /**
          * Auto Login Now
-         * @description Run the Fyers auto-login for this account now (normally it runs each morning) and
-         *     reconnect. Needs the account's Fyers user id, PIN and TOTP secret.
+         * @description Run the auto-login for this account now (normally it runs each morning) and reconnect.
+         *     Fyers needs the account's Fyers user id, PIN and TOTP secret; Zerodha its Kite user id,
+         *     password and TOTP secret.
          */
         post: operations["auto_login_now_api_accounts__account_id__auto_login_post"];
         delete?: never;
@@ -682,7 +683,11 @@ export interface paths {
         head?: never;
         /**
          * Update Instance
-         * @description Change an instance's symbol, timeframe and/or position sizing. It must be stopped.
+         * @description Change an instance's symbol, timeframe and/or position sizing.
+         *
+         *     Symbol/timeframe changes still require a stopped strategy. Sizing changes are applied to a
+         *     running strategy under its order lock, so only orders submitted after this request use the
+         *     new size; existing positions, orders and signal history are never rewritten.
          */
         patch: operations["update_instance_api_strategies__instance_id__patch"];
         trace?: never;
@@ -768,7 +773,8 @@ export interface paths {
         /**
          * Health
          * @description For monitoring. Public, so counts only: nothing about any user or account.
-         *     status "ok"; "degraded" when a connected account's stream or resync reports a problem;
+         *     status "ok"; "degraded" when a connected account's stream or resync reports a problem, or
+         *     when a strategy has dropped ticks because its worker could not keep up;
          *     "failing" with HTTP 503 when the database is unreachable or an account's trade ledger has
          *     updates it couldn't save. Per-account detail: GET /api/accounts/{id} (owner only).
          */

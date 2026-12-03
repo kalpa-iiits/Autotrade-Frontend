@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useCurrentAccount } from '../accounts'
+import { brokerTitle, useCurrentAccount } from '../accounts'
 import { api, errorMessage, unwrap } from '../api/client'
 import type { Account, CatalogStrategy, Instance, RuleKind } from '../api/types'
 import { Icon, type IconName } from '../components/icons'
@@ -25,6 +25,7 @@ export default function StrategyDetail() {
   const account = useCurrentAccount()
   const item = useLoad(() => unwrap<CatalogStrategy>(api.GET('/api/strategies/catalog/{key}', { params: { path: { key } } })), [key])
   const s = item.data
+  const deploymentMode = s ? deploymentPanelMode(s, account) : 'none'
 
   return (
     <Page
@@ -42,7 +43,9 @@ export default function StrategyDetail() {
       {!s && !item.error && <div className="muted">Loading…</div>}
       {s && (
         <>
-          {account && <DeployPanel s={s} account={account} />}
+          {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
+          {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
+          {deploymentMode === 'deploy' && account && <DeployPanel s={s} account={account} />}
           {account ? <StrategyTester key={`${account.id}-${s.key}`} s={s} account={account} /> : <NeedAccount />}
           <div className="split even" style={{ alignItems: 'start' }}>
             <Rules s={s} />
@@ -130,6 +133,62 @@ function Params({ s }: { s: CatalogStrategy }) {
 
 // ---------- deploy ----------
 
+export type DeploymentPanelMode = 'backtest-only' | 'paper-only' | 'deploy' | 'none'
+
+export function deploymentPanelMode(
+  strategy: Pick<CatalogStrategy, 'backtest_only' | 'paper_only'>,
+  account: Pick<Account, 'broker'> | null | undefined,
+): DeploymentPanelMode {
+  if (strategy.backtest_only) return 'backtest-only'
+  if (strategy.paper_only && account?.broker !== 'paper') return 'paper-only'
+  return account ? 'deploy' : 'none'
+}
+
+export function BacktestOnlyPanel({ s }: { s: CatalogStrategy }) {
+  return (
+    <section className="card stack" id="deploy">
+      <div>
+        <h2 style={{ fontSize: 17 }}>Historical replay only</h2>
+        <p className="small muted" style={{ marginTop: 4 }}>
+          This full-sample hindsight fit is visible for inspection and backtesting, but it cannot
+          be added to an account, started, or used to place broker orders.
+        </p>
+      </div>
+      <Note tone="warn">The 2,899/2,899 result measures the same sessions used to select each date’s trade. It is not an out-of-sample or live result.</Note>
+      {s.key === 'nifty-max5-historical-fit-2015-2026' && (
+        <div>
+          <Link to="/strategies/nifty-max5-forward-paper">
+            <button type="button" className="primary">Open forward-trading version</button>
+          </Link>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function PaperOnlyPanel({ account }: { account: Account | null }) {
+  const selected = account && account.broker !== 'paper'
+    ? `${account.label} is a live ${brokerTitle(account.broker)} account.`
+    : 'No paper account is selected.'
+  return (
+    <section className="card stack" id="deploy">
+      <div>
+        <h2 style={{ fontSize: 17 }}>Paper account required</h2>
+        <p className="small muted" style={{ marginTop: 4 }}>
+          {selected} This forward-testing strategy can be added and started only on a paper
+          account, so it cannot place real-money orders.
+        </p>
+      </div>
+      <Note tone="warn">Create or select a paper account, then return here to add the strategy stopped.</Note>
+      <div>
+        <Link to="/accounts">
+          <button type="button" className="primary">Open broker accounts</button>
+        </Link>
+      </div>
+    </section>
+  )
+}
+
 function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const { strategies, reload } = useSummary()
   const [params] = useSearchParams()
@@ -166,8 +225,16 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
       <section className="card stack" id="deploy">
         <div>
           <h2 style={{ fontSize: 17 }}>Deploy on {account.label}</h2>
-          <p className="small muted" style={{ marginTop: 4 }}>Added stopped. Once started, it places real orders on this account.</p>
+          <p className="small muted" style={{ marginTop: 4 }}>
+            Added stopped. Once started, it places {s.paper_only ? 'simulated paper orders' : 'real orders'} on this account.
+          </p>
         </div>
+        {s.key === 'nifty-max5-forward-paper' && (
+          <Note tone="warn">
+            Start before 09:15 IST. A cold mid-session start sits out that session. Use at least
+            INR 1 crore paper cash to allow the full 325-unit simulated exposure.
+          </Note>
+        )}
         <form className="stack" onSubmit={submit}>
           <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
             <label className="field grow" style={{ minWidth: 220 }}>

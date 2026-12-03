@@ -230,6 +230,10 @@ export interface CatalogStrategy {
   backtest_initial_capital: number | null
   /** Shown above its tester results when the backtest differs from live trading. */
   backtest_note: string | null
+  /** True for research/replay artifacts that can be tested but never sent to a broker. */
+  backtest_only: boolean
+  /** True when instances may be created and started on paper accounts only. */
+  paper_only: boolean
   /** False when it can only be sized by fixed quantity (e.g. it trades option lots). */
   capital_sizing: boolean
   backtest_fixed_quantity: number | null
