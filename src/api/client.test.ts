@@ -22,4 +22,15 @@ describe('API error handling', () => {
     expect(errorMessage(new ApiError(503, 'broker unavailable'))).toBe('broker unavailable')
     expect(errorMessage(new Error('network down'))).toBe('network down')
   })
+
+  it('describes a detail-less gateway failure as temporary server unavailability', async () => {
+    const call = Promise.resolve({
+      error: undefined,
+      response: new Response(null, { status: 502 }),
+    })
+    await expect(unwrap(call)).rejects.toMatchObject({
+      status: 502,
+      message: 'Server temporarily unavailable — please try again.',
+    })
+  })
 })

@@ -54,7 +54,9 @@ const STATUS_TEXT: Record<number, string> = {
   409: 'Conflict',
   422: 'Invalid request',
   429: 'Too many attempts',
-  502: 'Broker API error',
+  // A proxy also returns 502 while the backend is restarting, so keep the fallback generic.
+  // Broker endpoints return their specific error in `detail`, which still takes precedence.
+  502: 'Server temporarily unavailable — please try again.',
   503: 'Broker not connected — log in to the broker on the Accounts page',
 }
 
