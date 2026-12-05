@@ -237,6 +237,7 @@ export interface CatalogStrategy {
   /** False when it can only be sized by fixed quantity (e.g. it trades option lots). */
   capital_sizing: boolean
   backtest_fixed_quantity: number | null
+  /** Retained for compatibility. Gross-only backtests return zero. */
   backtest_commission_per_unit: number
 }
 
@@ -245,8 +246,9 @@ export interface TesterStats {
   wins: number
   losses: number
   win_rate: number | null
+  /** Legacy API field. Gross P&L in a commission-free backtest. */
   net_pnl: number
-  /** Net P&L as % of the starting capital. */
+  /** P&L as % of the starting capital. */
   net_pnl_pct: number
   gross_profit: number
   gross_loss: number
@@ -281,6 +283,7 @@ export interface BacktestTrade {
   /** Most it was in profit / in loss while open (positive amounts). */
   run_up: number
   drawdown: number
+  /** Retained for compatibility. Gross-only backtests return zero. */
   commission: number
   cum_pnl: number
   entry_reason: string | null
@@ -296,6 +299,7 @@ export interface Performance {
   /** Order size, % of equity per entry; ignored when fixed_quantity is set. */
   size_pct: number
   fixed_quantity: number | null
+  /** Nonzero only when served by an older backend with modeled commission. */
   commission_per_unit: number
   start: string
   end: string

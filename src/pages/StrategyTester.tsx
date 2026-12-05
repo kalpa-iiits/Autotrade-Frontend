@@ -54,7 +54,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
     <section className="card tester" id="performance">
       <header className="tester-head">
         <h2>Backtest data</h2>
-        <span className="small muted">Simulated on the broker’s past prices on {t.timeframe} candles. An estimate, not live results: fills are idealised, with no slippage.</span>
+        <span className="small muted">Simulated fills on the broker’s historical {t.timeframe} candles.</span>
       </header>
       <div className="tester-bar">
         <div className="seg icon-seg" role="group" aria-label="View">
@@ -82,7 +82,6 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           capital={t.capital}
           sizePct={t.sizePct}
           fixedQty={t.fixedQty}
-          commissionPerUnit={s.backtest_commission_per_unit}
           onPick={(c, size, qty) => t.set({
             capital: c === (s.backtest_initial_capital ?? DEFAULT_CAPITAL) ? null : String(c),
             size: size === DEFAULT_SIZE_PCT ? null : String(size),
@@ -109,7 +108,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           {new Date(d.data_from).getTime() > new Date(`${d.start}T00:00:00+05:30`).getTime() + 5 * 86_400_000 && (
             <Note tone="warn">The broker’s 1-minute history for {shortSymbol(d.symbol)} starts {fmtDate(d.data_from)}, so the test begins there.</Note>
           )}
-          <KeyStats st={d.summary.all} />
+          <KeyStats d={d} />
           {t.view === 'overview' && <Overview d={d} s={s} account={account} t={t} />}
           {t.view === 'summary' && <Summary d={d} />}
           {t.view === 'trades' && <Trades d={d} />}
@@ -187,7 +186,7 @@ function RangePicker({ preset, range, onPick }: { preset: RangePreset | 'custom'
   )
 }
 
-function CapitalPicker({ capital, sizePct, fixedQty, commissionPerUnit, onPick }: { capital: number; sizePct: number; fixedQty: number | null; commissionPerUnit: number; onPick: (c: number, sizePct: number, fixedQty: number | null) => void }) {
+function CapitalPicker({ capital, sizePct, fixedQty, onPick }: { capital: number; sizePct: number; fixedQty: number | null; onPick: (c: number, sizePct: number, fixedQty: number | null) => void }) {
   const [value, setValue] = useState(String(capital))
   const [mode, setMode] = useState<'pct' | 'fixed'>(fixedQty ? 'fixed' : 'pct')
   const [size, setSize] = useState(String(sizePct))
@@ -230,7 +229,6 @@ function CapitalPicker({ capital, sizePct, fixedQty, commissionPerUnit, onPick }
             </div>
             <div className="tiny muted">Each entry buys as many units as this share of the current equity (capital plus closed P&amp;L) pays for, so results compound.</div>
           </>}
-          {commissionPerUnit ? <div className="tiny muted">Commission: ₹{commissionPerUnit} per unit per order.</div> : null}
           <button type="submit" className="primary sm">Apply</button>
         </form>
       )}
@@ -275,14 +273,17 @@ function Money({ v, sign, dec = true }: { v: number | null | undefined; sign?: b
 
 const pct = (v: number | null | undefined, sign = false) => (v === null || v === undefined ? '—' : `${sign && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`)
 
-function KeyStats({ st }: { st: TesterStats }) {
+const pnlLabel = (d: Performance) => d.commission_per_unit ? 'Net P&L' : 'Gross P&L'
+
+function KeyStats({ d }: { d: Performance }) {
+  const st = d.summary.all
   const tone = st.net_pnl > 0 ? 'pos' : st.net_pnl < 0 ? 'neg' : ''
   return (
     <div>
       <h3 className="tester-h">Key stats</h3>
       <div className="key-stats">
         <div>
-          <div className="label">Total P&amp;L</div>
+          <div className="label">{pnlLabel(d)}</div>
           <div className={`value ${tone}`}><Money v={st.net_pnl} sign /> <span className="pct">{pct(st.net_pnl_pct, true)}</span></div>
         </div>
         <div>
@@ -326,20 +327,20 @@ function Overview({ d, s, account, t }: { d: Performance; s: CatalogStrategy; ac
             {SERIES.map(({ key, label }) => (
               <button key={key} className={`legend-item ${show[key] ? '' : 'off'} ${key}`} onClick={() => setShow((x) => ({ ...x, [key]: !x[key] }))} aria-pressed={show[key]}>
                 <i />
-                {label}
+                {key === 'pnl' ? `Cumulative ${pnlLabel(d)}` : label}
               </button>
             ))}
           </div>
           <TesterChart trades={d.trades} buyHold={d.buy_hold} start={d.start} end={d.end} show={show} />
         </div>
       </div>
-      <Compare s={s} account={account} t={t} />
+      <Compare s={s} account={account} t={t} pnlHeading={pnlLabel(d)} />
     </>
   )
 }
 
 /** The same range on every timeframe, so the user sees where the strategy holds up. */
-function Compare({ s, account, t }: { s: CatalogStrategy; account: Account; t: ReturnType<typeof useTesterParams> }) {
+function Compare({ s, account, t, pnlHeading }: { s: CatalogStrategy; account: Account; t: ReturnType<typeof useTesterParams>; pnlHeading: string }) {
   const [asked, setAsked] = useState(false)
   const m = useLoad(
     () => (asked ? loadMatrix(s.key, account.id, t.symbol, t.range, t.capital, t.sizePct, t.fixedQty) : Promise.resolve(undefined)),
@@ -362,7 +363,7 @@ function Compare({ s, account, t }: { s: CatalogStrategy; account: Account; t: R
             <thead>
               <tr>
                 <th>Timeframe</th>
-                <th className="num">Total P&amp;L</th>
+                <th className="num">{pnlHeading}</th>
                 <th className="num">Max drawdown</th>
                 <th className="num">Profitable</th>
                 <th className="num">Trades</th>
@@ -410,7 +411,7 @@ function Summary({ d }: { d: Performance }) {
     </>
   )
   const rows: { label: string; cell: (st: TesterStats) => ReactNode }[] = [
-    { label: 'Net profit', cell: (st) => money(st.net_pnl, st.net_pnl_pct, true) },
+    { label: pnlLabel(d), cell: (st) => money(st.net_pnl, st.net_pnl_pct, true) },
     { label: 'Gross profit', cell: (st) => money(st.gross_profit) },
     { label: 'Gross loss', cell: (st) => money(st.gross_loss ? -st.gross_loss : 0) },
     { label: 'Max run-up', cell: (st) => money(st.max_run_up, st.max_run_up_pct) },
@@ -419,6 +420,7 @@ function Summary({ d }: { d: Performance }) {
     { label: 'Total trades', cell: (st) => st.trades },
     { label: 'Winning trades', cell: (st) => st.wins },
     { label: 'Losing trades', cell: (st) => st.losses },
+    { label: 'Break-even trades', cell: (st) => st.trades - st.wins - st.losses },
     { label: 'Percent profitable', cell: (st) => pct(st.win_rate) },
     { label: 'Avg P&L per trade', cell: (st) => money(st.avg_trade, undefined, true) },
     { label: 'Avg winning trade', cell: (st) => money(st.avg_win) },
@@ -459,8 +461,8 @@ function Summary({ d }: { d: Performance }) {
 
 // ---------- list of trades ----------
 
-function csv(trades: BacktestTrade[]): string {
-  const head = ['Trade #', 'Type', 'Signal', 'Date/Time', 'Price INR', 'Quantity', 'Net P&L INR', 'Net P&L %', 'Run-up INR', 'Drawdown INR', 'Cumulative P&L INR']
+function csv(trades: BacktestTrade[], pnlHeading: string): string {
+  const head = ['Trade #', 'Type', 'Signal', 'Date/Time', 'Price INR', 'Quantity', `${pnlHeading} INR`, `${pnlHeading} %`, 'Run-up INR', 'Drawdown INR', `Cumulative ${pnlHeading} INR`]
   const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const rows = trades.flatMap((t) => [
     [t.number, `Exit ${t.direction.toLowerCase()}`, t.exit_reason, t.exit_at, t.exit_price, t.quantity, t.pnl, t.return_pct, t.run_up, t.drawdown, t.cum_pnl],
@@ -476,7 +478,7 @@ function Trades({ d }: { d: Performance }) {
   const shown = ordered.slice(0, limit)
 
   function download() {
-    const url = URL.createObjectURL(new Blob([csv(d.trades)], { type: 'text/csv' }))
+    const url = URL.createObjectURL(new Blob([csv(d.trades, pnlLabel(d))], { type: 'text/csv' }))
     const a = document.createElement('a')
     a.href = url
     a.download = `${d.deployment_key}_${shortSymbol(d.symbol)}_${d.timeframe}_${d.start}_${d.end}.csv`
@@ -509,10 +511,10 @@ function Trades({ d }: { d: Performance }) {
                 <th>Signal</th>
                 <th className="num">Price</th>
                 <th className="num">Size</th>
-                <th className="num">Net P&amp;L</th>
+                <th className="num">{pnlLabel(d)}</th>
                 <th className="num">Run-up</th>
                 <th className="num">Drawdown</th>
-                <th className="num">Cumulative P&amp;L</th>
+                <th className="num">Cumulative {pnlLabel(d)}</th>
               </tr>
             </thead>
             {shown.map((tr) => (
