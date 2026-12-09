@@ -485,6 +485,8 @@ a.plain-link:hover { color: var(--action); }
 .menu-list { display: flex; flex-direction: column; }
 .symbol-input { width: 210px; }
 .symbol-input input { min-height: 34px; padding-top: 6px; padding-bottom: 6px; font-size: 13px; background: var(--card); }
+.symbol-suggestions { width: min(340px, calc(100vw - 64px)); max-height: 300px; overflow-y: auto; }
+.symbol-suggestions .grow { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .tester-loading { padding: 60px 18px; text-align: center; border: 1px dashed var(--border-strong); border-radius: 12px; }
 .tester-h { font-size: 17px; font-weight: 600; margin-bottom: 14px; }
 .key-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }

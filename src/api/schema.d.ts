@@ -571,7 +571,7 @@ export interface paths {
         };
         /**
          * Instrument Search
-         * @description NSE stocks and indexes in the selected broker's exact symbol format.
+         * @description Find cash instruments and optionally listed options in the selected broker's symbol format.
          */
         get: operations["instrument_search_api_strategies_instruments_search_get"];
         put?: never;
@@ -2173,6 +2173,7 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                include_options?: boolean;
                 headers: {
                     [name: string]: unknown;
                 };

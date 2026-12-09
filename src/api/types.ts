@@ -191,7 +191,7 @@ export interface InstrumentSuggestion {
   symbol: string
   ticker: string
   name: string
-  kind: 'stock' | 'index'
+  kind: 'stock' | 'index' | 'option'
 }
 
 export type RuleKind = 'entry_long' | 'entry_short' | 'exit' | 'risk' | 'filter'

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { brokerTitle, needsLogin } from '../accounts'
 import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Performance, TesterStats } from '../api/types'
@@ -64,7 +64,8 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             </button>
           ))}
         </div>
-        <SymbolPicker key={t.symbol} account={account} symbol={t.symbol} onPick={(symbol) => t.set({ symbol })} />
+        <SymbolPicker key={`${account.id}:${t.symbol}`} account={account} symbol={t.symbol}
+          includeOptions onPick={(symbol) => t.set({ symbol })} />
         <Dropdown label={<span className="mono">{t.timeframe}</span>} icon="market" title="Timeframe">
           {(close) => (
             <div className="menu-list">
@@ -236,30 +237,75 @@ function CapitalPicker({ capital, sizePct, fixedQty, onPick }: { capital: number
   )
 }
 
-function SymbolPicker({ account, symbol, onPick }: { account: Account; symbol: string; onPick: (s: string) => void }) {
+function SymbolPicker({ account, symbol, includeOptions, onPick }: {
+  account: Account; symbol: string; includeOptions: boolean; onPick: (s: string) => void
+}) {
   const [draft, setDraft] = useState(symbol)
-  const [suggestions, setSuggestions] = useState<InstrumentSuggestion[]>([])
+  const [open, setOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const [results, setResults] = useState<{ query: string; items: InstrumentSuggestion[] }>()
+  const listId = useId()
   const query = useDebounced(draft.trim(), 250)
   useEffect(() => {
-    if (!query) return
+    if (!query || query === symbol) return
     const controller = new AbortController()
-    searchInstruments(account.id, query, controller.signal)
-      .then(setSuggestions)
-      .catch((err) => {
-        if (!(err instanceof DOMException && err.name === 'AbortError')) setSuggestions([])
+    searchInstruments(account.id, query, controller.signal, includeOptions)
+      .then((items) => {
+        if (!controller.signal.aborted) setResults({ query, items })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResults({ query, items: [] })
       })
     return () => controller.abort()
-  }, [account.id, query])
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    if (draft.trim() && draft.trim() !== symbol) onPick(draft.trim())
+  }, [account.id, query, includeOptions, symbol])
+
+  const suggestions = open && results?.query === draft.trim() ? results.items : []
+  const expanded = suggestions.length > 0
+  const activeId = expanded && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeId])
+  function pick(value: string) {
+    setDraft(value)
+    setOpen(false)
+    setActiveIndex(-1)
+    if (value && value !== symbol) onPick(value)
+  }
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!expanded) return
+      event.preventDefault()
+      const lastIndex = suggestions.length - 1
+      setActiveIndex((index) => event.key === 'ArrowDown' ? Math.min(index + 1, lastIndex) : index <= 0 ? lastIndex : index - 1)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      pick(suggestions[Math.max(activeIndex, 0)]?.symbol ?? draft.trim())
+    } else if (event.key === 'Escape') {
+      setOpen(false)
+      setActiveIndex(-1)
+    }
   }
   return (
-    <form className="input-wrap symbol-input" onSubmit={submit}>
+    <div className="input-wrap symbol-input">
       <Icon name="search" size={14} />
-      <input className="mono" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={submit} aria-label="Instrument" list="tester-symbols" />
-      <datalist id="tester-symbols">{suggestions.map((item) => <option key={item.symbol} value={item.symbol}>{item.ticker} — {item.name}</option>)}</datalist>
-    </form>
+      <input className="mono" value={draft} aria-label="Instrument" role="combobox" autoComplete="off"
+        aria-autocomplete="list" aria-controls={listId} aria-expanded={expanded}
+        aria-activedescendant={activeId}
+        onChange={(event) => { setDraft(event.target.value); setActiveIndex(-1); setOpen(true) }}
+        onFocus={() => setOpen(true)} onBlur={() => { setOpen(false); setActiveIndex(-1) }} onKeyDown={handleKeyDown} />
+      <div id={listId} role="listbox" aria-label="Instrument suggestions" className="dropdown-menu symbol-suggestions" hidden={!expanded}>
+        {suggestions.map((item, index) => (
+          <button key={item.symbol} id={`${listId}-${index}`} type="button" role="option" tabIndex={-1}
+            aria-selected={index === activeIndex} className={`menu-item${index === activeIndex ? ' active' : ''}`}
+            onMouseDown={(event) => event.preventDefault()} onClick={() => pick(item.symbol)}>
+            <span className="grow">
+              <span className="mono">{item.symbol}</span>
+              <span className="tiny muted">{item.name}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
