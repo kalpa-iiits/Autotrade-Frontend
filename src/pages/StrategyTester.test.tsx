@@ -23,11 +23,38 @@ it('selects the broker option symbol from the tester search results', async () =
   const input = screen.getByRole('combobox', { name: 'Instrument' })
   fireEvent.change(input, { target: { value: 'nifty 26000 ce' } })
   await screen.findByRole('option', { name: /26000 CE/ })
-  expect(searchInstruments).toHaveBeenCalledWith(account.id, 'nifty 26000 ce', expect.any(AbortSignal), true)
+  expect(searchInstruments).toHaveBeenCalledWith(account.id, 'nifty 26000 ce', expect.any(AbortSignal), {
+    includeOptions: true, includeFutures: true,
+  })
   fireEvent.keyDown(input, { key: 'ArrowDown' })
   expect(screen.getByRole('option')).toHaveAttribute('aria-selected', 'true')
   fireEvent.keyDown(input, { key: 'Enter' })
 
   expect(screen.getByRole('combobox', { name: 'Instrument' })).toHaveValue(symbol)
   await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(symbol))
+})
+
+it.each([
+  ['NSE:NIFTY26DEC26000PE', 'NIFTY 29 Dec 2026 26000 PE', 'option'],
+  ['NSE:NIFTY26DECFUT', 'NIFTY Futures 29 Dec 2026', 'future'],
+] as const)('backtests the selected NIFTY contract %s directly', async (contract, name, kind) => {
+  const account = { id: 1, broker: 'fyers' } as Account
+  const strategy = {
+    key: 'nifty-previous-candle-reversal-atm-options',
+    default_timeframe: '1m',
+    timeframes: ['1m'],
+  } as CatalogStrategy
+  const spot = 'NSE:NIFTY50-INDEX'
+  vi.mocked(searchInstruments).mockResolvedValue([
+    { symbol: spot, ticker: 'NIFTY', name: 'NIFTY 50', kind: 'index' },
+    { symbol: contract, ticker: 'NIFTY', name, kind },
+  ])
+  render(<MemoryRouter><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  const input = screen.getByRole('combobox', { name: 'Instrument' })
+  expect(input).toHaveValue(spot)
+  fireEvent.focus(input)
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }))
+  expect(screen.getByRole('combobox', { name: 'Instrument' })).toHaveValue(contract)
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(contract))
 })

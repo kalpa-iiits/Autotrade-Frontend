@@ -59,9 +59,10 @@ export function loadStrategies(accountId?: number, page = 1, pageSize = 5, statu
   return paginated<StrategiesList>(`/api/strategies?${query}`)
 }
 
-export async function searchInstruments(accountId: number, query: string, signal?: AbortSignal, includeOptions = false): Promise<InstrumentSuggestion[]> {
+export async function searchInstruments(accountId: number, query: string, signal?: AbortSignal, { includeOptions = false, includeFutures = false } = {}): Promise<InstrumentSuggestion[]> {
   const params = new URLSearchParams({ account_id: String(accountId), q: query, limit: '12' })
   if (includeOptions) params.set('include_options', 'true')
+  if (includeFutures) params.set('include_futures', 'true')
   const response = await fetch(`/api/strategies/instruments/search?${params}`, { credentials: 'include', signal })
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: string } | null

@@ -48,7 +48,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
     () => (blocked ? Promise.resolve(undefined) : loadPerformance(s.key, account.id, t.symbol, t.timeframe, t.range, t.capital, t.sizePct, t.fixedQty)),
     [s.key, account.id, t.symbol, t.timeframe, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, blocked],
   )
-  const d = perf.data
+  const d = perf.data?.symbol === t.symbol ? perf.data : undefined
 
   return (
     <section className="card tester" id="performance">
@@ -65,7 +65,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           ))}
         </div>
         <SymbolPicker key={`${account.id}:${t.symbol}`} account={account} symbol={t.symbol}
-          includeOptions onPick={(symbol) => t.set({ symbol })} />
+          includeDerivatives onPick={(symbol) => t.set({ symbol })} />
         <Dropdown label={<span className="mono">{t.timeframe}</span>} icon="market" title="Timeframe">
           {(close) => (
             <div className="menu-list">
@@ -237,19 +237,24 @@ function CapitalPicker({ capital, sizePct, fixedQty, onPick }: { capital: number
   )
 }
 
-function SymbolPicker({ account, symbol, includeOptions, onPick }: {
-  account: Account; symbol: string; includeOptions: boolean; onPick: (s: string) => void
+function SymbolPicker({ account, symbol, includeDerivatives, onPick }: {
+  account: Account; symbol: string; includeDerivatives: boolean; onPick: (s: string) => void
 }) {
   const [draft, setDraft] = useState(symbol)
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [results, setResults] = useState<{ query: string; items: InstrumentSuggestion[] }>()
   const listId = useId()
-  const query = useDebounced(draft.trim(), 250)
+  const editing = draft.trim() !== symbol
+  const searchText = editing ? draft.trim() : includeDerivatives && symbol === testSymbol(account) ? 'NIFTY' : ''
+  const query = useDebounced(searchText, 250)
   useEffect(() => {
-    if (!query || query === symbol) return
+    if (!open || !query) return
     const controller = new AbortController()
-    searchInstruments(account.id, query, controller.signal, includeOptions)
+    searchInstruments(account.id, query, controller.signal, {
+      includeOptions: includeDerivatives,
+      includeFutures: includeDerivatives,
+    })
       .then((items) => {
         if (!controller.signal.aborted) setResults({ query, items })
       })
@@ -257,9 +262,9 @@ function SymbolPicker({ account, symbol, includeOptions, onPick }: {
         if (!controller.signal.aborted) setResults({ query, items: [] })
       })
     return () => controller.abort()
-  }, [account.id, query, includeOptions, symbol])
+  }, [account.id, query, includeDerivatives, open])
 
-  const suggestions = open && results?.query === draft.trim() ? results.items : []
+  const suggestions = open && results?.query === searchText ? results.items : []
   const expanded = suggestions.length > 0
   const activeId = expanded && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
   useEffect(() => {
@@ -279,7 +284,7 @@ function SymbolPicker({ account, symbol, includeOptions, onPick }: {
       setActiveIndex((index) => event.key === 'ArrowDown' ? Math.min(index + 1, lastIndex) : index <= 0 ? lastIndex : index - 1)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      pick(suggestions[Math.max(activeIndex, 0)]?.symbol ?? draft.trim())
+      if (editing || activeIndex >= 0) pick(suggestions[Math.max(activeIndex, 0)]?.symbol ?? draft.trim())
     } else if (event.key === 'Escape') {
       setOpen(false)
       setActiveIndex(-1)
@@ -289,10 +294,12 @@ function SymbolPicker({ account, symbol, includeOptions, onPick }: {
     <div className="input-wrap symbol-input">
       <Icon name="search" size={14} />
       <input className="mono" value={draft} aria-label="Instrument" role="combobox" autoComplete="off"
+        placeholder={includeDerivatives ? 'Search spot, options or futures' : 'Search underlying'}
         aria-autocomplete="list" aria-controls={listId} aria-expanded={expanded}
         aria-activedescendant={activeId}
         onChange={(event) => { setDraft(event.target.value); setActiveIndex(-1); setOpen(true) }}
-        onFocus={() => setOpen(true)} onBlur={() => { setOpen(false); setActiveIndex(-1) }} onKeyDown={handleKeyDown} />
+        onFocus={(event) => { event.currentTarget.select(); setOpen(true) }}
+        onBlur={() => { setOpen(false); setActiveIndex(-1) }} onKeyDown={handleKeyDown} />
       <div id={listId} role="listbox" aria-label="Instrument suggestions" className="dropdown-menu symbol-suggestions" hidden={!expanded}>
         {suggestions.map((item, index) => (
           <button key={item.symbol} id={`${listId}-${index}`} type="button" role="option" tabIndex={-1}

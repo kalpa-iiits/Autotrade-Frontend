@@ -2174,6 +2174,7 @@ export interface operations {
             /** @description Validation Error */
             422: {
                 include_options?: boolean;
+                include_futures?: boolean;
                 headers: {
                     [name: string]: unknown;
                 };
