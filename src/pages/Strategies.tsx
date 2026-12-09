@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, loadCatalog, loadPerformance, loadStrategies, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, OPTION_SIGNAL_DEPLOYMENT, loadCatalog, loadPerformance, loadStrategies, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -296,6 +296,7 @@ function InstanceCard({
   const isRunning = inst.status === 'running'
   const stopped = inst.status === 'stopped' || inst.status === 'error'
   const blocked = needsLogin(account)
+  const optionSignals = inst.deployment_key === OPTION_SIGNAL_DEPLOYMENT
 
   async function act(fn: () => Promise<void>) {
     setBusy(true)
@@ -383,10 +384,13 @@ function InstanceCard({
         {editing ? (
           <form className="stack tight" onSubmit={save}>
             <label className="field">
-              Symbol
-              <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol} listId={`edit-instruments-${inst.id}`} />
+              {optionSignals ? 'Signal instrument' : 'Symbol'}
+              <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
+                listId={`edit-instruments-${inst.id}`} includeNiftyOptions={optionSignals}
+                placeholder={optionSignals ? 'Search NIFTY 26000 CE or PE' : undefined} />
             </label>
             <span className="field-note">{symbolKind(symbol)}</span>
+            {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
             <div className="caps tiny">Timeframe</div>
             <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={inst.timeframes.map((t) => ({ value: t, label: t }))} />
             <SizingFields draft={sizing} onChange={setSizing} defaultQty={inst.quantity} cap={Math.min(inst.max_order_qty, inst.max_position)} allowCapital={inst.capital_sizing} />

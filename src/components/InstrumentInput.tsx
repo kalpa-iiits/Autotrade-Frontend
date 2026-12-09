@@ -6,24 +6,28 @@ import { useDebounced } from './ui'
 
 /** A symbol field that suggests the account broker's instruments as the user types.
  *  `onPick` (when given) handles a picked suggestion instead of `onChange`. */
-export function InstrumentInput({ accountId, value, onChange, onPick, listId, autoFocus, placeholder = 'Start typing an instrument' }: { accountId: number; value: string; onChange: (symbol: string) => void; onPick?: (symbol: string) => void; listId: string; autoFocus?: boolean; placeholder?: string }) {
+export function InstrumentInput({ accountId, value, onChange, onPick, listId, autoFocus, includeNiftyOptions = false, placeholder = 'Start typing an instrument' }: { accountId: number; value: string; onChange: (symbol: string) => void; onPick?: (symbol: string) => void; listId: string; autoFocus?: boolean; includeNiftyOptions?: boolean; placeholder?: string }) {
   const [open, setOpen] = useState(false)
-  const [matches, setMatches] = useState<InstrumentSuggestion[]>([])
+  const [results, setResults] = useState<{ query: string; items: InstrumentSuggestion[] }>()
   const [error, setError] = useState<string | null>(null)
-  const query = useDebounced(value.trim(), 250)
+  const text = value.trim()
+  const searchText = includeNiftyOptions && /^(NSE:)?NIFTY(?:50-INDEX| 50)$/.test(text) ? 'NIFTY' : text
+  const query = useDebounced(searchText, 250)
+  const matches = results?.query === searchText ? results.items : []
   useEffect(() => {
     if (!query) return
     const controller = new AbortController()
-    searchInstruments(accountId, query, controller.signal).then((items) => {
-      setMatches(items)
+    searchInstruments(accountId, query, controller.signal, { includeOptions: includeNiftyOptions }).then((items) => {
+      if (controller.signal.aborted) return
+      setResults({ query, items: items.filter((item) => item.kind !== 'option' || item.ticker === 'NIFTY') })
       setError(null)
     }).catch((err) => {
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      setMatches([])
+      if (controller.signal.aborted) return
+      setResults({ query, items: [] })
       setError(errorMessage(err))
     })
     return () => controller.abort()
-  }, [accountId, query])
+  }, [accountId, query, includeNiftyOptions])
 
   return (
     <>
@@ -35,10 +39,9 @@ export function InstrumentInput({ accountId, value, onChange, onPick, listId, au
           onChange={(e) => {
             const next = e.target.value.toUpperCase()
             onChange(next)
-            if (!next.trim()) setMatches([])
             setOpen(true)
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={(e) => { if (includeNiftyOptions) e.currentTarget.select(); setOpen(true) }}
           onBlur={() => setOpen(false)}
           placeholder={placeholder}
           autoComplete="off"
@@ -56,8 +59,8 @@ export function InstrumentInput({ accountId, value, onChange, onPick, listId, au
                 type="button"
                 className="menu-item"
                 role="option"
-                onMouseDown={(e) => {
-                  e.preventDefault()
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
                   if (onPick) onPick(candidate.symbol)
                   else onChange(candidate.symbol)
                   setOpen(false)

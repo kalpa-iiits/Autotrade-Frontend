@@ -4,6 +4,7 @@ import type { Account, CatalogList, CatalogStrategy, InstrumentSuggestion, Perfo
 import { istDay } from './components/ui'
 
 export const DEFAULT_CAPITAL = 500_000
+export const OPTION_SIGNAL_DEPLOYMENT = 'nifty-previous-candle-reversal-atm-options'
 /** Order size, % of equity: each entry is sized from the capital (compounding), like TradingView. */
 export const DEFAULT_SIZE_PCT = 100
 export const DEFAULT_RANGE: RangePreset = '1Y'

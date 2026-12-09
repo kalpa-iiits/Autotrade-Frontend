@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPTION_SIGNAL_DEPLOYMENT, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -201,6 +201,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const optionSignals = s.key === OPTION_SIGNAL_DEPLOYMENT
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -238,9 +239,12 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
         <form className="stack" onSubmit={submit}>
           <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
             <label className="field grow" style={{ minWidth: 220 }}>
-              Instrument
-              <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol} listId={`deploy-instruments-${s.key}`} />
+              {optionSignals ? 'Signal instrument' : 'Instrument'}
+              <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
+                listId={`deploy-instruments-${s.key}`} includeNiftyOptions={optionSignals}
+                placeholder={optionSignals ? 'Search NIFTY 26000 CE or PE' : undefined} />
               {symbol && <span className="field-note">{symbolKind(symbol)}</span>}
+              {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
             </label>
             <div className="stack" style={{ gap: 6 }}>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>Timeframe</span>
