@@ -21,7 +21,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
   const size = Number(params.get('size'))
   const qty = Number(params.get('qty'))
   return {
-    symbol: params.get('symbol') ?? testSymbol(account),
+    symbol: (!s.backtest_symbol && params.get('symbol')) || testSymbol(account, s),
     timeframe: s.timeframes.includes(params.get('tf') ?? '') ? params.get('tf')! : testTimeframe(s),
     preset,
     range,
@@ -64,8 +64,12 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             </button>
           ))}
         </div>
-        <SymbolPicker key={`${account.id}:${t.symbol}`} account={account} symbol={t.symbol}
-          includeDerivatives onPick={(symbol) => t.set({ symbol })} />
+        {s.backtest_symbol ? (
+          <span className="mono small" aria-label="Instrument">{t.symbol}</span>
+        ) : (
+          <SymbolPicker key={`${account.id}:${t.symbol}`} account={account} symbol={t.symbol}
+            includeDerivatives onPick={(symbol) => t.set({ symbol })} />
+        )}
         <Dropdown label={<span className="mono">{t.timeframe}</span>} icon="market" title="Timeframe">
           {(close) => (
             <div className="menu-list">

@@ -11,6 +11,28 @@ vi.mock(import('../strategies'), async (importOriginal) => ({
   loadPerformance: vi.fn(),
 }))
 
+it.each([
+  ['fyers', 'NSE:NIFTY50-INDEX'],
+  ['zerodha', 'NSE:NIFTY 50'],
+] as const)('uses the fixed spot index for %s even when the URL names an option', async (broker, symbol) => {
+  const account = { id: 1, broker } as Account
+  const strategy = {
+    key: 'nifty-immediate-100-reversal-atm-options',
+    default_timeframe: '1m',
+    timeframes: ['1m'],
+    backtest_symbol: 'NSE:NIFTY50-INDEX',
+  } as CatalogStrategy
+  render(
+    <MemoryRouter initialEntries={['/strategies/test?symbol=NSE%3ANIFTY26D1525500CE']}>
+      <StrategyTester s={strategy} account={account} />
+    </MemoryRouter>,
+  )
+
+  expect(screen.queryByRole('combobox', { name: 'Instrument' })).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Instrument')).toHaveTextContent(symbol)
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(symbol))
+})
+
 it('selects the broker option symbol from the tester search results', async () => {
   const account = { id: 1, broker: 'fyers' } as Account
   const strategy = { key: 'test', timeframes: ['1m'] } as CatalogStrategy

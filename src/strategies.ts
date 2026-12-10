@@ -10,8 +10,9 @@ export const DEFAULT_SIZE_PCT = 100
 export const DEFAULT_RANGE: RangePreset = '1Y'
 
 /** What every strategy is tested on unless the user picks another instrument: NIFTY 50, in the broker's own spelling. */
-export function testSymbol(account: Pick<Account, 'broker'>): string {
-  return account.broker === 'zerodha' ? 'NSE:NIFTY 50' : 'NSE:NIFTY50-INDEX'
+export function testSymbol(account: Pick<Account, 'broker'>, strategy?: Pick<CatalogStrategy, 'backtest_symbol'>): string {
+  const symbol = strategy?.backtest_symbol ?? 'NSE:NIFTY50-INDEX'
+  return symbol === 'NSE:NIFTY50-INDEX' && account.broker === 'zerodha' ? 'NSE:NIFTY 50' : symbol
 }
 
 /** Start with the strategy's initial timeframe; the user can select any supported timeframe. */

@@ -87,7 +87,7 @@ function Library({ account }: { account: Account | null | undefined }) {
 
 function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: Account | null | undefined; instances: Instance[] | undefined }) {
   const navigate = useNavigate()
-  const tested = account ? testSymbol(account) : null // where the card's backtest runs: NIFTY 50
+  const tested = account ? testSymbol(account, s) : null
   const timeframe = testTimeframe(s)
   const canTest = !!account && !needsLogin(account)
   const perf = useLoad(

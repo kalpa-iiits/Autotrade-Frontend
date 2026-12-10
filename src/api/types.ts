@@ -230,6 +230,8 @@ export interface CatalogStrategy {
   backtest_initial_capital: number | null
   /** Shown above its tester results when the backtest differs from live trading. */
   backtest_note: string | null
+  /** Fixed signal instrument, in FYERS notation, when the tester cannot use other charts. */
+  backtest_symbol?: string | null
   /** True for research/replay artifacts that can be tested but never sent to a broker. */
   backtest_only: boolean
   /** True when instances may be created and started on paper accounts only. */
