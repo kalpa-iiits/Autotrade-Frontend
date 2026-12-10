@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPTION_SIGNAL_DEPLOYMENT, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -202,6 +202,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const optionSignals = s.key === OPTION_SIGNAL_DEPLOYMENT
+  const directOpeningClose = s.key === OPENING_CLOSE_DEPLOYMENT && !s.backtest_symbol
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -242,9 +243,11 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
               {optionSignals ? 'Signal instrument' : 'Instrument'}
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
                 listId={`deploy-instruments-${s.key}`} includeNiftyOptions={optionSignals}
-                placeholder={optionSignals ? 'Search NIFTY 26000 CE or PE' : undefined} />
+                includeOptions={optionSignals || directOpeningClose}
+                placeholder={optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
               {symbol && <span className="field-note">{symbolKind(symbol)}</span>}
               {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
+              {directOpeningClose && <span className="field-note">Use the selected chart for signals. NIFTY 50 spot selects its ATM call and put.</span>}
             </label>
             <div className="stack" style={{ gap: 6 }}>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>Timeframe</span>

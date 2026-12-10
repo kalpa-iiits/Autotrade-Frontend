@@ -69,4 +69,17 @@ describe('strategy deployment access', () => {
     fireEvent.click(option)
     expect(input).toHaveValue(symbol)
   })
+
+  it('lets the unrestricted signal instrument field pick single-stock options', async () => {
+    const symbol = 'NSE:RELIANCE26DEC1400CE'
+    vi.mocked(searchInstruments).mockResolvedValue([
+      { symbol, ticker: 'RELIANCE', name: 'RELIANCE 29 Dec 2026 1400 CE', kind: 'option' },
+    ])
+    const onChange = vi.fn()
+    render(<InstrumentInput accountId={1} value="RELIANCE 1400 CE" onChange={onChange} listId="stock-options" includeOptions />)
+
+    fireEvent.focus(screen.getByRole('combobox'))
+    fireEvent.click(await screen.findByRole('option', { name: /RELIANCE 29 Dec 2026 1400 CE/ }))
+    expect(onChange).toHaveBeenCalledWith(symbol)
+  })
 })

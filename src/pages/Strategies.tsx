@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, OPTION_SIGNAL_DEPLOYMENT, loadCatalog, loadPerformance, loadStrategies, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, loadCatalog, loadPerformance, loadStrategies, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -297,6 +297,7 @@ function InstanceCard({
   const stopped = inst.status === 'stopped' || inst.status === 'error'
   const blocked = needsLogin(account)
   const optionSignals = inst.deployment_key === OPTION_SIGNAL_DEPLOYMENT
+  const directOpeningClose = inst.deployment_key === OPENING_CLOSE_DEPLOYMENT
 
   async function act(fn: () => Promise<void>) {
     setBusy(true)
@@ -387,10 +388,12 @@ function InstanceCard({
               {optionSignals ? 'Signal instrument' : 'Symbol'}
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
                 listId={`edit-instruments-${inst.id}`} includeNiftyOptions={optionSignals}
-                placeholder={optionSignals ? 'Search NIFTY 26000 CE or PE' : undefined} />
+                includeOptions={optionSignals || directOpeningClose}
+                placeholder={optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
             </label>
             <span className="field-note">{symbolKind(symbol)}</span>
             {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
+            {directOpeningClose && <span className="field-note">Use the selected chart for signals. NIFTY 50 spot selects its ATM call and put.</span>}
             <div className="caps tiny">Timeframe</div>
             <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={inst.timeframes.map((t) => ({ value: t, label: t }))} />
             <SizingFields draft={sizing} onChange={setSizing} defaultQty={inst.quantity} cap={Math.min(inst.max_order_qty, inst.max_position)} allowCapital={inst.capital_sizing} />
