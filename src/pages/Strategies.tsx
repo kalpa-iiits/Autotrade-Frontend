@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, loadCatalog, loadPerformance, loadStrategies, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, loadCatalog, loadPerformance, loadStrategies, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -293,11 +293,12 @@ function InstanceCard({
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const path = { params: { path: { instance_id: inst.id } } }
-  const isRunning = inst.status === 'running'
-  const stopped = inst.status === 'stopped' || inst.status === 'error'
+  const isRunning = inst.active ?? inst.status === 'running'
+  const stopped = !isRunning && (inst.status === 'stopped' || inst.status === 'error')
   const blocked = needsLogin(account)
   const optionSignals = inst.deployment_key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = inst.deployment_key === OPENING_CLOSE_DEPLOYMENT
+  const referenceDerivatives = inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
 
   async function act(fn: () => Promise<void>) {
     setBusy(true)
@@ -316,7 +317,8 @@ function InstanceCard({
       void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/stop', path))))
       return
     }
-    const size = inst.sized_quantity ?? inst.quantity
+    const size = referenceDerivatives && inst.fixed_quantity === null
+      ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     if (!window.confirm(`Start ${inst.label} on ${inst.symbol}? It places real orders (${size} per trade) on ${where}.`)) return
     void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/start', path))))
@@ -369,9 +371,9 @@ function InstanceCard({
         <p className="small muted instance-desc">{inst.description}</p>
         <div className="actions">
           <button className="sm" onClick={onSignals}>Signal log</button>
-          <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
+          {(!referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
             Edit quantity
-          </button>
+          </button>}
           <button className="sm" disabled={busy || !stopped} onClick={() => setEditing(!editing)} title={stopped ? 'Change symbol or timeframe' : 'Stop it first'}>
             Edit setup
           </button>
@@ -388,15 +390,16 @@ function InstanceCard({
               {optionSignals ? 'Signal instrument' : 'Symbol'}
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
                 listId={`edit-instruments-${inst.id}`} includeNiftyOptions={optionSignals}
-                includeOptions={optionSignals || directOpeningClose}
-                placeholder={optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
+                includeOptions={optionSignals || directOpeningClose || referenceDerivatives}
+                includeFutures={referenceDerivatives} derivativesOnly={referenceDerivatives}
+                placeholder={referenceDerivatives ? 'Search futures or options' : optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
             </label>
             <span className="field-note">{symbolKind(symbol)}</span>
             {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
             {directOpeningClose && <span className="field-note">Use the selected chart for signals. NIFTY 50 spot selects its ATM call and put.</span>}
             <div className="caps tiny">Timeframe</div>
             <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={inst.timeframes.map((t) => ({ value: t, label: t }))} />
-            <SizingFields draft={sizing} onChange={setSizing} defaultQty={inst.quantity} cap={Math.min(inst.max_order_qty, inst.max_position)} allowCapital={inst.capital_sizing} />
+            <SizingFields draft={sizing} onChange={setSizing} defaultQty={inst.quantity} cap={Math.min(inst.max_order_qty, inst.max_position)} allowCapital={inst.capital_sizing} defaultOneLot={referenceDerivatives} />
             <div className="row">
               <button type="submit" className="primary sm" disabled={busy || !sizingValid(sizing)}>Save</button>
               <button type="button" className="sm" onClick={() => { setEditing(false); setSymbol(inst.symbol); setTimeframe(inst.timeframe); setSizing(sizingDraft(inst)) }}>Cancel</button>
@@ -425,8 +428,8 @@ function InstanceCard({
 
       <div className="instance-side">
         <div className="row" style={{ flexWrap: 'nowrap', gap: 10 }}>
-          <span className={`small ${isRunning ? 'pos' : inst.status === 'error' ? 'neg' : 'muted'}`} style={{ fontWeight: 500 }}>
-            {isRunning ? 'Running' : inst.status === 'error' ? 'Error' : 'Stopped'}
+          <span className={`small ${inst.status === 'error' ? 'neg' : isRunning ? 'pos' : 'muted'}`} style={{ fontWeight: 500 }}>
+            {inst.status === 'error' ? (isRunning ? 'Error · retrying' : 'Error') : isRunning ? 'Running' : 'Stopped'}
           </span>
           <Switch on={isRunning} label={isRunning ? 'Stop' : 'Start'} onChange={toggle} disabled={busy || (!isRunning && (!stopped || blocked))} />
         </div>
@@ -547,11 +550,15 @@ function QuantityModal({
 
 function sizeLabel(inst: Instance): string {
   if (inst.size_mode === 'capital') return `${fmtCompact(inst.capital_per_trade ?? 0)}/trade`
+  if (inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT &&
+      inst.fixed_quantity === null && inst.sized_quantity === null) return '1 contract lot'
   const n = inst.sized_quantity ?? inst.fixed_quantity ?? inst.quantity
   return `${fmtQty(n)} unit${n === 1 ? '' : 's'}`
 }
 
 function sizeHint(inst: Instance): string {
+  if (inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT &&
+      inst.fixed_quantity === null && inst.sized_quantity === null) return 'One exchange lot per trade'
   if (inst.size_mode !== 'capital') return `Fixed: ${fmtQty(inst.sized_quantity ?? inst.quantity)} units per trade`
   const at = inst.sized_quantity !== null && inst.last_price ? ` — ${fmtQty(inst.sized_quantity)} units at ${fmtNum(inst.last_price)}` : ''
   return `Capital: ${fmtMoney(inst.capital_per_trade)} per trade, up to ${fmtQty(Math.min(inst.max_order_qty, inst.max_position))} units${at}`

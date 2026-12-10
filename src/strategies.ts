@@ -6,6 +6,7 @@ import { istDay } from './components/ui'
 export const DEFAULT_CAPITAL = 500_000
 export const OPTION_SIGNAL_DEPLOYMENT = 'nifty-previous-candle-reversal-atm-options'
 export const OPENING_CLOSE_DEPLOYMENT = 'nifty-opening-close-reversal-atm-options'
+export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futures-1pt'
 /** Order size, % of equity: each entry is sized from the capital (compounding), like TradingView. */
 export const DEFAULT_SIZE_PCT = 100
 export const DEFAULT_RANGE: RangePreset = '1Y'

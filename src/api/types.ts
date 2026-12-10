@@ -139,6 +139,8 @@ export interface Instance {
   timeframes: string[]
   params: Record<string, unknown>
   status: InstanceStatus
+  /** Whether the instance is active, including while a broker audit is retried. */
+  active?: boolean
   quantity: number
   max_order_qty: number
   max_position: number
@@ -366,7 +368,7 @@ export type OrdersMessage =
   | { type: 'welcome'; account_id: number; broker: string }
   | { type: 'order_update'; account_id: number; order: Order }
   | { type: 'strategy_signal'; account_id: number; signal: Signal }
-  | { type: 'strategy_status'; account_id: number; instance_id: number; status: InstanceStatus; error: string | null }
+  | { type: 'strategy_status'; account_id: number; instance_id: number; status: InstanceStatus; error: string | null; active?: boolean }
   | { type: 'ack' | 'error' | 'pong'; action?: string; request_id?: string; [key: string]: unknown }
 
 export type TickerMessage =

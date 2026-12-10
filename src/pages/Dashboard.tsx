@@ -60,7 +60,7 @@ function AccountDashboard({ account }: { account: Account }) {
   const open = trades.data?.totals.unrealized_pnl ?? 0
   const book = orders.data ?? []
   const insts = strategies.data?.strategies ?? []
-  const running = insts.filter((i) => i.status === 'running').length
+  const running = insts.filter((i) => i.active ?? i.status === 'running').length
 
   // Value tied up in open positions (at cost), against the account's value.
   const inUse = (positions.data ?? []).reduce((s, p) => s + Math.abs(p.quantity * p.avg_price), 0)
@@ -266,7 +266,7 @@ function StrategyLine({ inst, account, pnl }: { inst: Instance; account: Account
   const waiting = needsLogin(account)
   const tone = inst.status === 'running' ? 'good' : inst.status === 'error' ? 'bad' : waiting ? 'warn' : ''
   let sub: string
-  if (inst.status === 'error') sub = 'Stopped with an error'
+  if (inst.status === 'error') sub = inst.active ? 'Reconciliation error · retrying' : 'Stopped with an error'
   else if (inst.status !== 'running') sub = waiting ? 'Waiting for login' : 'Stopped'
   else if (inst.position) sub = 'In position'
   else sub = `${inst.orders_today ?? 0} / ${inst.max_orders_per_day} orders`

@@ -99,7 +99,7 @@ function Sidebar() {
   const { orders, strategies, reload } = useSummary()
   const [stopping, setStopping] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false) // the menu under the top bar, on narrow screens
-  const running = strategies.data?.strategies.filter((s) => s.status === 'running').length ?? 0
+  const running = strategies.data?.strategies.filter((s) => s.active ?? s.status === 'running').length ?? 0
   const loginNeeded = (accounts ?? []).some(needsLogin)
 
   async function stopAll() {
@@ -283,7 +283,7 @@ function Toasts() {
         text: `Strategy #${msg.instance_id} ${msg.status}${msg.error ? `: ${msg.error}` : ''}`,
         tone: msg.status === 'error' ? 'bad' : 'info',
       }
-      if (msg.status === 'error' && prefs.errors) notify('Strategy stopped', toast.text, `st-${msg.instance_id}`)
+      if (msg.status === 'error' && prefs.errors) notify(msg.active ? 'Strategy reconciliation error' : 'Strategy stopped', toast.text, `st-${msg.instance_id}`)
     }
     if (!toast) return
     const id = ++toastId

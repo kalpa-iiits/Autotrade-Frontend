@@ -82,4 +82,27 @@ describe('strategy deployment access', () => {
     fireEvent.click(await screen.findByRole('option', { name: /RELIANCE 29 Dec 2026 1400 CE/ }))
     expect(onChange).toHaveBeenCalledWith(symbol)
   })
+
+  it('lets the opening-reference picker choose either a future or an option', async () => {
+    const future = 'NFO:BANKNIFTY26DECFUT'
+    const option = 'NFO:BANKNIFTY26DEC49000PE'
+    vi.mocked(searchInstruments).mockResolvedValue([
+      { symbol: 'NSE:NIFTYBANK-INDEX', ticker: 'BANKNIFTY', name: 'NIFTY Bank Index', kind: 'index' },
+      { symbol: future, ticker: 'BANKNIFTY', name: 'BANKNIFTY December Futures', kind: 'future' },
+      { symbol: option, ticker: 'BANKNIFTY', name: 'BANKNIFTY December 49000 PE', kind: 'option' },
+    ])
+    const onChange = vi.fn()
+    render(<InstrumentInput accountId={1} value="BANKNIFTY" onChange={onChange} listId="open-reference"
+      includeFutures includeOptions derivativesOnly />)
+
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    expect(await screen.findByRole('option', { name: /December Futures/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Bank Index/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: /49000 PE/ }))
+    expect(onChange).toHaveBeenCalledWith(option)
+    expect(searchInstruments).toHaveBeenCalledWith(1, 'BANKNIFTY', expect.any(AbortSignal), {
+      includeOptions: true, includeFutures: true,
+    })
+  })
 })

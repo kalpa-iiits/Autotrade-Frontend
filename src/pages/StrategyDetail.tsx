@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -203,6 +203,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const [note, setNote] = useState<string | null>(null)
   const optionSignals = s.key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = s.key === OPENING_CLOSE_DEPLOYMENT && !s.backtest_symbol
+  const referenceDerivatives = s.key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -243,18 +244,20 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
               {optionSignals ? 'Signal instrument' : 'Instrument'}
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
                 listId={`deploy-instruments-${s.key}`} includeNiftyOptions={optionSignals}
-                includeOptions={optionSignals || directOpeningClose}
-                placeholder={optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
+                includeOptions={optionSignals || directOpeningClose || referenceDerivatives}
+                includeFutures={referenceDerivatives} derivativesOnly={referenceDerivatives}
+                placeholder={referenceDerivatives ? 'Search futures or options' : optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
               {symbol && <span className="field-note">{symbolKind(symbol)}</span>}
               {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
               {directOpeningClose && <span className="field-note">Use the selected chart for signals. NIFTY 50 spot selects its ATM call and put.</span>}
+              {referenceDerivatives && <span className="field-note">The selected contract drives the signals. Start before 09:15 IST.</span>}
             </label>
             <div className="stack" style={{ gap: 6 }}>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>Timeframe</span>
               <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={s.timeframes.map((t) => ({ value: t, label: t }))} />
             </div>
           </div>
-          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} />
+          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives} />
           <div className="deploy-submit">
             <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
