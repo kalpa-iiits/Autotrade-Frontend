@@ -320,8 +320,9 @@ function InstanceCard({
       void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/stop', path))))
       return
     }
-    const size = referenceDerivatives && inst.fixed_quantity === null
-      ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
+    const size = auto?.lots ? `${auto.lots} lot${auto.lots === 1 ? '' : 's'}`
+      : referenceDerivatives && inst.fixed_quantity === null ? 'one contract lot'
+      : `${inst.sized_quantity ?? inst.quantity} units`
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     const prompt = auto
       ? `Arm ${auto.side} for 09:14 IST? It can place real orders (${size} per trade) on ${where}.`
@@ -348,13 +349,14 @@ function InstanceCard({
       const updated = await unwrap<Instance>(
         api.PATCH('/api/strategies/{instance_id}', {
           ...path,
-          body: { size_mode: 'fixed', fixed_quantity: total },
+          body: auto ? { opening_lots: lots } : { size_mode: 'fixed', fixed_quantity: total },
         }),
       )
       onChange(updated)
       setSizing(sizingDraft(updated))
       setEditingQuantity(false)
-      setNote(`Quantity updated to ${fmtQty(total)} units. New orders will use this size; existing positions and history were not changed.`)
+      const size = auto ? `${lots} lot${lots === 1 ? '' : 's'}` : `${fmtQty(total)} units`
+      setNote(`Future entries will use ${size} per trade.`)
     })
   }
 
@@ -377,7 +379,7 @@ function InstanceCard({
         <p className="small muted instance-desc">{inst.description}</p>
         <div className="actions">
           <button className="sm" onClick={onSignals}>Signal log</button>
-          {(!referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
+          {(auto || !referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
             Edit quantity
           </button>}
           {!auto && <button className="sm" disabled={busy || !stopped} onClick={() => setEditing(!editing)} title={stopped ? 'Change symbol or timeframe' : 'Stop it first'}>
@@ -491,18 +493,20 @@ function QuantityModal({
   onClose: () => void
 }) {
   const lotSize = Math.max(inst.lot_size, 1)
+  const auto = inst.opening_option
   const currentTotal = inst.sized_quantity ?? inst.fixed_quantity ?? inst.quantity
-  const [value, setValue] = useState(String(inst.lots ?? Math.max(1, Math.ceil(currentTotal / lotSize))))
-  const lots = Math.floor(Number(value))
-  const total = Number.isFinite(lots) && lots > 0 ? lots * lotSize : 0
+  const [value, setValue] = useState(String(auto?.lots ?? inst.lots ?? Math.max(1, Math.ceil(currentTotal / lotSize))))
+  const lots = Number(value)
+  const total = Number.isInteger(lots) && lots > 0 ? lots * lotSize : 0
   const maxTotal = Math.min(inst.max_order_qty, inst.max_position)
-  const maxLots = Math.floor(maxTotal / lotSize)
+  const maxLots = auto?.max_lots ?? Math.floor(maxTotal / lotSize)
+  const showUnits = !auto || inst.status === 'running'
   // For direct instruments the latest execution price gives a useful pre-save capital check.
   // Derivative strategies select the actual option contract later, so its broker remains the
   // final margin authority when the future order is submitted.
   const estimate = inst.capital_sizing && inst.last_price && total ? inst.last_price * total : null
   const overCapital = estimate !== null && availableCapital !== null && estimate > availableCapital
-  const invalid = !total || total > maxTotal || overCapital
+  const invalid = !total || lots > maxLots || overCapital
 
   return (
     <Modal title={`Edit quantity — ${inst.label}`} onClose={onClose}>
@@ -522,10 +526,10 @@ function QuantityModal({
           />
         </label>
         <div className="inset" style={{ padding: 14 }}>
-          <div className="between">
+          {showUnits && <div className="between">
             <span className="small muted">Total quantity</span>
             <strong className="mono">{lots > 0 ? `${fmtQty(lots)} × ${fmtQty(lotSize)} = ${fmtQty(total)}` : '—'} units</strong>
-          </div>
+          </div>}
           <div className="between tiny muted" style={{ marginTop: 8 }}>
             <span>Maximum</span>
             <span>{fmtQty(maxLots)} lots · {fmtQty(maxTotal)} units</span>
@@ -541,7 +545,7 @@ function QuantityModal({
             </div>
           )}
         </div>
-        {total > maxTotal && <Note tone="bad">Quantity exceeds this strategy’s {fmtQty(maxTotal)}-unit limit.</Note>}
+        {lots > maxLots && <Note tone="bad">Quantity exceeds this strategy’s {fmtQty(maxLots)}-lot limit.</Note>}
         {overCapital && <Note tone="bad">This quantity needs about {fmtMoney(estimate)}, more than the available {fmtMoney(availableCapital)}.</Note>}
         <p className="small muted">
           This updates the strategy’s execution size for future orders only. Open positions, existing orders, signals, and trade history stay unchanged.
@@ -557,6 +561,7 @@ function QuantityModal({
 
 function sizeLabel(inst: Instance): string {
   if (inst.size_mode === 'capital') return `${fmtCompact(inst.capital_per_trade ?? 0)}/trade`
+  if (inst.opening_option?.lots) return `${inst.opening_option.lots} lot${inst.opening_option.lots === 1 ? '' : 's'}`
   if ((inst.opening_option || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) &&
       inst.fixed_quantity === null && inst.sized_quantity === null) return '1 contract lot'
   const n = inst.sized_quantity ?? inst.fixed_quantity ?? inst.quantity
@@ -564,6 +569,7 @@ function sizeLabel(inst: Instance): string {
 }
 
 function sizeHint(inst: Instance): string {
+  if (inst.opening_option?.lots) return `${sizeLabel(inst)} per entry`
   if ((inst.opening_option || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) &&
       inst.fixed_quantity === null && inst.sized_quantity === null) return 'One exchange lot per trade'
   if (inst.size_mode !== 'capital') return `Fixed: ${fmtQty(inst.sized_quantity ?? inst.quantity)} units per trade`

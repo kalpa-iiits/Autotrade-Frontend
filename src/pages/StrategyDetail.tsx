@@ -45,7 +45,7 @@ export default function StrategyDetail() {
         <>
           {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
           {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
-          {deploymentMode === 'deploy' && account && <DeployPanel s={s} account={account} />}
+          {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}`} s={s} account={account} />}
           {account ? <StrategyTester key={`${account.id}-${s.key}`} s={s} account={account} /> : <NeedAccount />}
           <div className="split even" style={{ alignItems: 'start' }}>
             <Rules s={s} />
@@ -189,6 +189,9 @@ export function PaperOnlyPanel({ account }: { account: Account | null }) {
   )
 }
 
+const OPTION_SIDES = ['CE', 'PE'] as const
+type OptionSide = typeof OPTION_SIDES[number]
+
 function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const { strategies, reload } = useSummary()
   const [params] = useSearchParams()
@@ -199,19 +202,41 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const requestedTimeframe = params.get('tf')
   const [timeframe, setTimeframe] = useState(requestedTimeframe && s.timeframes.includes(requestedTimeframe) ? requestedTimeframe : s.default_timeframe)
   const [sizing, setSizing] = useState<SizingDraft>(sizingDraft())
+  const [openingLots, setOpeningLots] = useState<Partial<Record<OptionSide, string>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const optionSignals = s.key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = s.key === OPENING_CLOSE_DEPLOYMENT && !s.backtest_symbol
 
-  async function armPair() {
-    if (!window.confirm(`Arm Auto CE + PE on ${account.label}? Each leg can place real orders from the next 09:15 IST opening, using one lot by default.`)) return
+  function autoLeg(side: OptionSide) {
+    return mine.find((i) => i.opening_option?.side === side)?.opening_option
+  }
+
+  function lotValue(side: OptionSide) {
+    return openingLots[side] ?? String(autoLeg(side)?.lots ?? 1)
+  }
+
+  function maxLots(side: OptionSide) {
+    return autoLeg(side)?.max_lots ?? Math.floor(Math.min(s.max_order_qty, s.max_position) / s.quantity)
+  }
+
+  const validOpeningLots = OPTION_SIDES.every((side) => {
+    const lots = Number(lotValue(side))
+    return Number.isInteger(lots) && lots >= 1 && lots <= maxLots(side)
+  })
+
+  async function armPair(e: FormEvent) {
+    e.preventDefault()
+    if (!validOpeningLots || !strategies.data) return
+    const ce_lots = Number(lotValue('CE'))
+    const pe_lots = Number(lotValue('PE'))
+    if (!window.confirm(`Arm Auto CE + PE on ${account.label}? From the next 09:15 IST opening, real entries can use ${ce_lots} CE and ${pe_lots} PE lots per trade.`)) return
     setBusy(true)
     setError(null)
     setNote(null)
     try {
-      await unwrap(api.POST('/api/strategies/opening-option-pair', { body: { account_id: account.id } }))
+      await unwrap(api.POST('/api/strategies/opening-option-pair', { body: { account_id: account.id, ce_lots, pe_lots } }))
       setNote('CE and PE are armed for the 09:14 IST selection. Manage each leg in My strategies.')
       reload()
     } catch (err) {
@@ -279,10 +304,19 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
           </div>
         </form>
         {referenceDerivatives && account.broker === 'fyers' && (
-          <div className="stack tight">
+          <form className="stack tight" onSubmit={armPair}>
             <p className="small muted">At 09:14 IST, select a call and put on 100-point strikes, each more than 100 points in the money.</p>
-            <div><button type="button" disabled={busy} onClick={() => void armPair()}>Arm Auto CE + PE</button></div>
-          </div>
+            <div className="row" style={{ gap: 16 }}>
+              {OPTION_SIDES.map((side) => (
+                <label key={side} className="field">
+                  {side} lots
+                  <input className="mono" type="number" min={1} max={maxLots(side)} step={1} required
+                    value={lotValue(side)} onChange={(e) => setOpeningLots((old) => ({ ...old, [side]: e.target.value }))} />
+                </label>
+              ))}
+            </div>
+            <div><button type="submit" disabled={busy || !strategies.data || !validOpeningLots}>Arm Auto CE + PE</button></div>
+          </form>
         )}
         <ErrorBox error={error} />
         {note && <Note onClose={() => setNote(null)}>{note}</Note>}

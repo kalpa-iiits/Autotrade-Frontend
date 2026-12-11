@@ -918,6 +918,8 @@ export interface components {
             symbol?: string | null;
             /** Timeframe */
             timeframe?: string | null;
+            /** Opening Lots */
+            opening_lots?: number | null;
         };
         /** LatencyMetric */
         LatencyMetric: {
@@ -952,6 +954,10 @@ export interface components {
         OpeningOptionPairCreate: {
             /** Account Id */
             account_id: number;
+            /** Ce Lots */
+            ce_lots?: number | null;
+            /** Pe Lots */
+            pe_lots?: number | null;
         };
         /** Order */
         Order: {
