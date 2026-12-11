@@ -954,6 +954,10 @@ export interface components {
         OpeningOptionPairCreate: {
             /** Account Id */
             account_id: number;
+            /** Ce Quantity */
+            ce_quantity?: number | null;
+            /** Pe Quantity */
+            pe_quantity?: number | null;
             /** Ce Lots */
             ce_lots?: number | null;
             /** Pe Lots */

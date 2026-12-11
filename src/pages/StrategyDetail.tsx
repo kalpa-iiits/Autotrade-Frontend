@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -202,7 +202,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const requestedTimeframe = params.get('tf')
   const [timeframe, setTimeframe] = useState(requestedTimeframe && s.timeframes.includes(requestedTimeframe) ? requestedTimeframe : s.default_timeframe)
   const [sizing, setSizing] = useState<SizingDraft>(sizingDraft())
-  const [openingLots, setOpeningLots] = useState<Partial<Record<OptionSide, string>>>({})
+  const [openingQuantity, setOpeningQuantity] = useState<Partial<Record<OptionSide, string>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -210,33 +210,39 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const directOpeningClose = s.key === OPENING_CLOSE_DEPLOYMENT && !s.backtest_symbol
 
   function autoLeg(side: OptionSide) {
-    return mine.find((i) => i.opening_option?.side === side)?.opening_option
+    return mine.find((i) => i.opening_option?.side === side)
   }
 
-  function lotValue(side: OptionSide) {
-    return openingLots[side] ?? String(autoLeg(side)?.lots ?? 1)
+  function quantityValue(side: OptionSide) {
+    return openingQuantity[side] ?? openingQuantityValue(autoLeg(side))
   }
 
-  function maxLots(side: OptionSide) {
-    return autoLeg(side)?.max_lots ?? Math.floor(Math.min(s.max_order_qty, s.max_position) / s.quantity)
+  function quantityStep(side: OptionSide) {
+    const leg = autoLeg(side)
+    return leg?.status === 'running' ? Math.max(1, leg.lot_size) : 1
   }
 
-  const validOpeningLots = OPTION_SIDES.every((side) => {
-    const lots = Number(lotValue(side))
-    return Number.isInteger(lots) && lots >= 1 && lots <= maxLots(side)
+  const maxQuantity = Math.min(s.max_order_qty, s.max_position)
+  const validOpeningQuantity = OPTION_SIDES.every((side) => {
+    const value = quantityValue(side)
+    const units = Number(value)
+    return value === '' || (Number.isInteger(units) && units > 0 && units <= maxQuantity && units % quantityStep(side) === 0)
   })
 
   async function armPair(e: FormEvent) {
     e.preventDefault()
-    if (!validOpeningLots || !strategies.data) return
-    const ce_lots = Number(lotValue('CE'))
-    const pe_lots = Number(lotValue('PE'))
-    if (!window.confirm(`Arm Auto CE + PE on ${account.label}? From the next 09:15 IST opening, real entries can use ${ce_lots} CE and ${pe_lots} PE lots per trade.`)) return
+    if (!validOpeningQuantity || !strategies.data) return
+    const quantities = OPTION_SIDES.map((side) => `${side} ${quantityValue(side) ? `${quantityValue(side)} units` : 'one exchange lot'}`)
+    if (!window.confirm(`Arm Auto CE + PE on ${account.label}? From the next 09:15 IST opening, real entries can use these quantities per trade. ${quantities.join(', ')}.`)) return
     setBusy(true)
     setError(null)
     setNote(null)
     try {
-      await unwrap(api.POST('/api/strategies/opening-option-pair', { body: { account_id: account.id, ce_lots, pe_lots } }))
+      await unwrap(api.POST('/api/strategies/opening-option-pair', { body: {
+        account_id: account.id,
+        ce_quantity: openingQuantity.CE === undefined ? undefined : (Number(openingQuantity.CE) || null),
+        pe_quantity: openingQuantity.PE === undefined ? undefined : (Number(openingQuantity.PE) || null),
+      } }))
       setNote('CE and PE are armed for the 09:14 IST selection. Manage each leg in My strategies.')
       reload()
     } catch (err) {
@@ -309,13 +315,15 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
             <div className="row" style={{ gap: 16 }}>
               {OPTION_SIDES.map((side) => (
                 <label key={side} className="field">
-                  {side} lots
-                  <input className="mono" type="number" min={1} max={maxLots(side)} step={1} required
-                    value={lotValue(side)} onChange={(e) => setOpeningLots((old) => ({ ...old, [side]: e.target.value }))} />
+                  {side} units per trade
+                  <input className="mono" type="number" min={quantityStep(side)} max={maxQuantity} step={quantityStep(side)}
+                    placeholder="One exchange lot" value={quantityValue(side)}
+                    onChange={(e) => setOpeningQuantity((old) => ({ ...old, [side]: e.target.value }))} />
                 </label>
               ))}
             </div>
-            <div><button type="submit" disabled={busy || !strategies.data || !validOpeningLots}>Arm Auto CE + PE</button></div>
+            <span className="field-note">Enter units in whole exchange lots. A blank field uses one exchange lot.</span>
+            <div><button type="submit" disabled={busy || !strategies.data || !validOpeningQuantity}>Arm Auto CE + PE</button></div>
           </form>
         )}
         <ErrorBox error={error} />

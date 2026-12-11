@@ -1,12 +1,19 @@
 // Shared by the strategy list and a strategy's page: loading the catalog and the strategy tester.
 import { api, unwrap } from './api/client'
-import type { Account, CatalogList, CatalogStrategy, InstrumentSuggestion, Performance, PerformanceMatrix, SizeMode, StrategiesList } from './api/types'
+import type { Account, CatalogList, CatalogStrategy, Instance, InstrumentSuggestion, Performance, PerformanceMatrix, SizeMode, StrategiesList } from './api/types'
 import { istDay } from './components/ui'
 
 export const DEFAULT_CAPITAL = 500_000
 export const OPTION_SIGNAL_DEPLOYMENT = 'nifty-previous-candle-reversal-atm-options'
 export const OPENING_CLOSE_DEPLOYMENT = 'nifty-opening-close-reversal-atm-options'
 export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futures-1pt'
+
+export function openingQuantityValue(inst?: Instance): string {
+  if (inst?.fixed_quantity != null) return String(inst.fixed_quantity)
+  const lots = inst?.opening_option?.lots ?? 1
+  return inst && lots > 1 ? String(lots * inst.lot_size) : ''
+}
+
 /** Order size, % of equity: each entry is sized from the capital (compounding), like TradingView. */
 export const DEFAULT_SIZE_PCT = 100
 export const DEFAULT_RANGE: RangePreset = '1Y'

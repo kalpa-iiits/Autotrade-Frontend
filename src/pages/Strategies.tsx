@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, loadCatalog, loadPerformance, loadStrategies, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, loadCatalog, loadPerformance, loadStrategies, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -320,9 +320,8 @@ function InstanceCard({
       void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/stop', path))))
       return
     }
-    const size = auto?.lots ? `${auto.lots} lot${auto.lots === 1 ? '' : 's'}`
-      : referenceDerivatives && inst.fixed_quantity === null ? 'one contract lot'
-      : `${inst.sized_quantity ?? inst.quantity} units`
+    const size = auto ? sizeLabel(inst) : referenceDerivatives && inst.fixed_quantity === null
+      ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     const prompt = auto
       ? `Arm ${auto.side} for 09:14 IST? It can place real orders (${size} per trade) on ${where}.`
@@ -343,19 +342,18 @@ function InstanceCard({
     })
   }
 
-  function saveQuantity(lots: number) {
+  function saveQuantity(units: number | null) {
     void act(async () => {
-      const total = lots * Math.max(inst.lot_size, 1)
       const updated = await unwrap<Instance>(
         api.PATCH('/api/strategies/{instance_id}', {
           ...path,
-          body: auto ? { opening_lots: lots } : { size_mode: 'fixed', fixed_quantity: total },
+          body: { size_mode: 'fixed', fixed_quantity: units },
         }),
       )
       onChange(updated)
       setSizing(sizingDraft(updated))
       setEditingQuantity(false)
-      const size = auto ? `${lots} lot${lots === 1 ? '' : 's'}` : `${fmtQty(total)} units`
+      const size = units === null ? 'one exchange lot' : `${fmtQty(units)} units`
       setNote(`Future entries will use ${size} per trade.`)
     })
   }
@@ -489,50 +487,48 @@ function QuantityModal({
   inst: Instance
   availableCapital: number | null
   busy: boolean
-  onSave: (lots: number) => void
+  onSave: (units: number | null) => void
   onClose: () => void
 }) {
-  const lotSize = Math.max(inst.lot_size, 1)
   const auto = inst.opening_option
+  const lotSize = auto && inst.status !== 'running' ? 1 : Math.max(inst.lot_size, 1)
   const currentTotal = inst.sized_quantity ?? inst.fixed_quantity ?? inst.quantity
-  const [value, setValue] = useState(String(auto?.lots ?? inst.lots ?? Math.max(1, Math.ceil(currentTotal / lotSize))))
-  const lots = Number(value)
-  const total = Number.isInteger(lots) && lots > 0 ? lots * lotSize : 0
+  const [value, setValue] = useState(auto ? openingQuantityValue(inst) : String(Math.max(lotSize, Math.ceil(currentTotal / lotSize) * lotSize)))
+  const units = auto && value === '' ? null : Number(value)
   const maxTotal = Math.min(inst.max_order_qty, inst.max_position)
-  const maxLots = auto?.max_lots ?? Math.floor(maxTotal / lotSize)
-  const showUnits = !auto || inst.status === 'running'
+  const exceedsLimit = units !== null && units > maxTotal
+  const invalidLot = units !== null && (!Number.isInteger(units) || units < 1 || units % lotSize !== 0)
   // For direct instruments the latest execution price gives a useful pre-save capital check.
   // Derivative strategies select the actual option contract later, so its broker remains the
   // final margin authority when the future order is submitted.
-  const estimate = inst.capital_sizing && inst.last_price && total ? inst.last_price * total : null
+  const estimate = inst.capital_sizing && inst.last_price && units ? inst.last_price * units : null
   const overCapital = estimate !== null && availableCapital !== null && estimate > availableCapital
-  const invalid = !total || lots > maxLots || overCapital
+  const invalid = invalidLot || exceedsLimit || overCapital
 
   return (
     <Modal title={`Edit quantity — ${inst.label}`} onClose={onClose}>
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!invalid) onSave(lots) }}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!invalid) onSave(units) }}>
         <label className="field">
-          Number of lots
+          Units per trade
           <input
             autoFocus
             className="mono"
             type="number"
-            min={1}
-            max={maxLots}
-            step={1}
+            min={lotSize}
+            max={maxTotal}
+            step={lotSize}
+            placeholder={auto ? 'One exchange lot' : undefined}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            aria-label="Number of lots"
+            aria-label="Units per trade"
           />
+          {lotSize > 1 && <span className="field-note">Enter a multiple of {fmtQty(lotSize)} units.</span>}
+          {auto && lotSize === 1 && <span className="field-note">Enter units in whole exchange lots. Leave blank for one lot.</span>}
         </label>
         <div className="inset" style={{ padding: 14 }}>
-          {showUnits && <div className="between">
-            <span className="small muted">Total quantity</span>
-            <strong className="mono">{lots > 0 ? `${fmtQty(lots)} × ${fmtQty(lotSize)} = ${fmtQty(total)}` : '—'} units</strong>
-          </div>}
           <div className="between tiny muted" style={{ marginTop: 8 }}>
             <span>Maximum</span>
-            <span>{fmtQty(maxLots)} lots · {fmtQty(maxTotal)} units</span>
+            <span>{fmtQty(maxTotal)} units</span>
           </div>
           <div className="between tiny muted" style={{ marginTop: 6 }}>
             <span>Available capital</span>
@@ -545,7 +541,7 @@ function QuantityModal({
             </div>
           )}
         </div>
-        {lots > maxLots && <Note tone="bad">Quantity exceeds this strategy’s {fmtQty(maxLots)}-lot limit.</Note>}
+        {exceedsLimit && <Note tone="bad">Quantity exceeds this strategy’s {fmtQty(maxTotal)}-unit limit.</Note>}
         {overCapital && <Note tone="bad">This quantity needs about {fmtMoney(estimate)}, more than the available {fmtMoney(availableCapital)}.</Note>}
         <p className="small muted">
           This updates the strategy’s execution size for future orders only. Open positions, existing orders, signals, and trade history stay unchanged.
@@ -561,16 +557,18 @@ function QuantityModal({
 
 function sizeLabel(inst: Instance): string {
   if (inst.size_mode === 'capital') return `${fmtCompact(inst.capital_per_trade ?? 0)}/trade`
-  if (inst.opening_option?.lots) return `${inst.opening_option.lots} lot${inst.opening_option.lots === 1 ? '' : 's'}`
   if ((inst.opening_option || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) &&
-      inst.fixed_quantity === null && inst.sized_quantity === null) return '1 contract lot'
+      inst.fixed_quantity === null && inst.sized_quantity === null) {
+    const quantity = inst.opening_option ? openingQuantityValue(inst) : ''
+    return quantity ? `~${fmtQty(Number(quantity))} units` : '1 contract lot'
+  }
   const n = inst.sized_quantity ?? inst.fixed_quantity ?? inst.quantity
   return `${fmtQty(n)} unit${n === 1 ? '' : 's'}`
 }
 
 function sizeHint(inst: Instance): string {
-  if (inst.opening_option?.lots) return `${sizeLabel(inst)} per entry`
-  if ((inst.opening_option || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) &&
+  if (inst.opening_option) return `${sizeLabel(inst)} per entry`
+  if (inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT &&
       inst.fixed_quantity === null && inst.sized_quantity === null) return 'One exchange lot per trade'
   if (inst.size_mode !== 'capital') return `Fixed: ${fmtQty(inst.sized_quantity ?? inst.quantity)} units per trade`
   const at = inst.sized_quantity !== null && inst.last_price ? ` — ${fmtQty(inst.sized_quantity)} units at ${fmtNum(inst.last_price)}` : ''
