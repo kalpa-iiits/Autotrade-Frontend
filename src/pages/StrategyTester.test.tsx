@@ -79,4 +79,5 @@ it.each([
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }))
   expect(screen.getByRole('combobox', { name: 'Instrument' })).toHaveValue(contract)
   await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(contract))
+  expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toBeUndefined()
 })

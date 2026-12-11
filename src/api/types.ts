@@ -247,6 +247,7 @@ export interface CatalogStrategy {
   /** False when it can only be sized by fixed quantity (e.g. it trades option lots). */
   capital_sizing: boolean
   backtest_fixed_quantity: number | null
+  backtest_option_shorts?: boolean
   /** Retained for compatibility. Gross-only backtests return zero. */
   backtest_commission_per_unit: number
 }
@@ -298,6 +299,7 @@ export interface BacktestTrade {
   cum_pnl: number
   entry_reason: string | null
   exit_reason: string | null
+  option?: { symbol: string; kind: 'CE' | 'PE'; strike: number; expiry: string; lot: number }
 }
 
 /** GET /api/strategies/catalog/{key}/performance: the strategy tester on one timeframe and range. */
@@ -309,6 +311,8 @@ export interface Performance {
   /** Order size, % of equity per entry; ignored when fixed_quantity is set. */
   size_pct: number
   fixed_quantity: number | null
+  option_expiry?: string | null
+  option_lots?: number | null
   /** Nonzero only when served by an older backend with modeled commission. */
   commission_per_unit: number
   start: string

@@ -80,18 +80,26 @@ function sizing(sizePct: number, fixedQty: number | null) {
   return fixedQty ? { size_mode: 'fixed' as const, quantity: fixedQty, size_pct: sizePct } : { size_mode: 'pct' as const, size_pct: sizePct }
 }
 
-export function loadPerformance(key: string, accountId: number, symbol: string, timeframe: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null) {
+export function loadOptionExpiries(accountId: number, symbol: string) {
+  return unwrap<string[]>(api.GET('/api/strategies/option-expiries', {
+    params: { query: { account_id: accountId, symbol } },
+  }))
+}
+
+export type OptionReplay = { option_expiry: string; option_lots: number }
+
+export function loadPerformance(key: string, accountId: number, symbol: string, timeframe: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, options?: OptionReplay) {
   return unwrap<Performance>(
     api.GET('/api/strategies/catalog/{key}/performance', {
-      params: { path: { key }, query: { account_id: accountId, symbol, timeframe, start: range.start, end: range.end, capital, ...sizing(sizePct, fixedQty) } },
+      params: { path: { key }, query: { account_id: accountId, symbol, timeframe, start: range.start, end: range.end, capital, ...(options ?? sizing(sizePct, fixedQty)) } },
     }),
   )
 }
 
-export function loadMatrix(key: string, accountId: number, symbol: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null) {
+export function loadMatrix(key: string, accountId: number, symbol: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, options?: OptionReplay) {
   return unwrap<PerformanceMatrix>(
     api.GET('/api/strategies/catalog/{key}/performance/matrix', {
-      params: { path: { key }, query: { account_id: accountId, symbol, start: range.start, end: range.end, capital, ...sizing(sizePct, fixedQty) } },
+      params: { path: { key }, query: { account_id: accountId, symbol, start: range.start, end: range.end, capital, ...(options ?? sizing(sizePct, fixedQty)) } },
     }),
   )
 }

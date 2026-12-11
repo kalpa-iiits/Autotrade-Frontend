@@ -599,6 +599,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/strategies/option-expiries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Option Expiries
+         * @description Listed expiries with both calls and puts for the underlying.
+         */
+        get: operations["option_expiries_api_strategies_option_expiries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/strategies/catalog/{key}/performance": {
         parameters: {
             query?: never;
@@ -2189,6 +2209,8 @@ export interface operations {
                 account_id: number;
                 q: string;
                 limit?: number;
+                include_options?: boolean;
+                include_futures?: boolean;
             };
             header?: {
                 authorization?: string | null;
@@ -2209,8 +2231,6 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
-                include_options?: boolean;
-                include_futures?: boolean;
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2253,6 +2273,40 @@ export interface operations {
             };
         };
     };
+    option_expiries_api_strategies_option_expiries_get: {
+        parameters: {
+            query: {
+                account_id: number;
+                symbol: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     performance_api_strategies_catalog__key__performance_get: {
         parameters: {
             query: {
@@ -2268,6 +2322,8 @@ export interface operations {
                 size_mode?: ("pct" | "fixed") | null;
                 /** @description Units per entry when size_mode=fixed */
                 quantity?: number | null;
+                option_expiry?: string | null;
+                option_lots?: number;
             };
             header?: {
                 authorization?: string | null;
@@ -2310,6 +2366,8 @@ export interface operations {
                 size_pct?: number;
                 size_mode?: ("pct" | "fixed") | null;
                 quantity?: number | null;
+                option_expiry?: string | null;
+                option_lots?: number;
             };
             header?: {
                 authorization?: string | null;
