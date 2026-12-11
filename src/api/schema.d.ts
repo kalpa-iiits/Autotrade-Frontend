@@ -642,6 +642,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/strategies/opening-option-pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Arm Opening Option Pair */
+        post: operations["arm_opening_option_pair_api_strategies_opening_option_pair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/strategies/stop-all": {
         parameters: {
             query?: never;
@@ -752,7 +769,7 @@ export interface paths {
         };
         /**
          * Latency Summary
-         * @description p50/p95 execution latency from monotonic traces; never uses broker wall clocks.
+         * @description Execution latency percentiles from local monotonic traces.
          */
         get: operations["latency_summary_api_strategies__instance_id__latency_get"];
         put?: never;
@@ -834,6 +851,19 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** DispatchLatencyMetric */
+        DispatchLatencyMetric: {
+            /** Samples */
+            samples: number;
+            /** P50 Ms */
+            p50_ms: number | null;
+            /** P95 Ms */
+            p95_ms: number | null;
+            /** Max Ms */
+            max_ms: number | null;
+            /** P99 Ms */
+            p99_ms: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -887,6 +917,7 @@ export interface components {
             /** Measured Signals */
             measured_signals: number;
             submit: components["schemas"]["LatencyMetric"];
+            tick_to_dispatch: components["schemas"]["DispatchLatencyMetric"];
             acknowledgement: components["schemas"]["LatencyMetric"];
             fill: components["schemas"]["LatencyMetric"];
         };
@@ -896,6 +927,11 @@ export interface components {
             username: string;
             /** Last Login At */
             last_login_at: string | null;
+        };
+        /** OpeningOptionPairCreate */
+        OpeningOptionPairCreate: {
+            /** Account Id */
+            account_id: number;
         };
         /** Order */
         Order: {
@@ -2287,6 +2323,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    arm_opening_option_pair_api_strategies_opening_option_pair_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningOptionPairCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

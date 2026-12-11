@@ -163,7 +163,7 @@ function AccountStrategies({ account }: { account: Account }) {
 
   const onMessage = useCallback((msg: OrdersMessage) => {
     if (msg.type === 'strategy_signal') setPushed(msg.signal)
-    if (msg.type === 'strategy_status') void reloadList()
+    if (msg.type === 'strategy_status' || msg.type === 'strategy_opening_reference') void reloadList()
   }, [reloadList])
   useLive(onMessage)
 
@@ -294,11 +294,14 @@ function InstanceCard({
   const [note, setNote] = useState<string | null>(null)
   const path = { params: { path: { instance_id: inst.id } } }
   const isRunning = inst.active ?? inst.status === 'running'
-  const stopped = !isRunning && (inst.status === 'stopped' || inst.status === 'error')
+  const auto = inst.opening_option
+  const enabled = isRunning || !!auto?.armed
+  const stopped = !enabled && (inst.status === 'stopped' || inst.status === 'error')
   const blocked = needsLogin(account)
   const optionSignals = inst.deployment_key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = inst.deployment_key === OPENING_CLOSE_DEPLOYMENT
-  const referenceDerivatives = inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
+  const referenceDerivatives = !!auto || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
+  const deploymentKey = auto ? OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT : inst.deployment_key
 
   async function act(fn: () => Promise<void>) {
     setBusy(true)
@@ -320,7 +323,10 @@ function InstanceCard({
     const size = referenceDerivatives && inst.fixed_quantity === null
       ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
-    if (!window.confirm(`Start ${inst.label} on ${inst.symbol}? It places real orders (${size} per trade) on ${where}.`)) return
+    const prompt = auto
+      ? `Arm ${auto.side} for 09:14 IST? It can place real orders (${size} per trade) on ${where}.`
+      : `Start ${inst.label} on ${inst.symbol}? It places real orders (${size} per trade) on ${where}.`
+    if (!window.confirm(prompt)) return
     void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/start', path))))
   }
 
@@ -366,7 +372,7 @@ function InstanceCard({
     <section className="card strategy-card">
       <div className="instance-main">
         <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-          <h3 className="ellipsis"><Link to={`/strategies/${inst.deployment_key}?symbol=${encodeURIComponent(inst.symbol)}&tf=${inst.timeframe}`} className="plain-link">{inst.label}</Link></h3>
+          <h3 className="ellipsis"><Link to={`/strategies/${deploymentKey}?symbol=${encodeURIComponent(inst.symbol)}&tf=${inst.timeframe}`} className="plain-link">{inst.label}</Link></h3>
         </div>
         <p className="small muted instance-desc">{inst.description}</p>
         <div className="actions">
@@ -374,9 +380,9 @@ function InstanceCard({
           {(!referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
             Edit quantity
           </button>}
-          <button className="sm" disabled={busy || !stopped} onClick={() => setEditing(!editing)} title={stopped ? 'Change symbol or timeframe' : 'Stop it first'}>
+          {!auto && <button className="sm" disabled={busy || !stopped} onClick={() => setEditing(!editing)} title={stopped ? 'Change symbol or timeframe' : 'Stop it first'}>
             Edit setup
-          </button>
+          </button>}
           <button className="link danger small" disabled={busy || !stopped} onClick={remove} title={stopped ? '' : 'Stop it first'}>
             Remove
           </button>
@@ -407,7 +413,7 @@ function InstanceCard({
           </form>
         ) : (
           <div className="kv-grid" style={{ gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr)' }}>
-            <div><div className="k">Symbol</div><div className="v" title={inst.symbol}>{shortSymbol(inst.symbol)}</div></div>
+            <div><div className="k">Symbol</div><div className="v" title={inst.symbol}>{auto && !auto.selected_on ? 'Pending selection' : shortSymbol(inst.symbol)}</div></div>
             <div><div className="k">Timeframe</div><div className="v">{inst.timeframe}</div></div>
             <div><div className="k">Size</div><div className="v" title={sizeHint(inst)}>{sizeLabel(inst)}</div></div>
             <div><div className="k">Max pos</div><div className="v">{fmtQty(inst.max_position)}</div></div>
@@ -429,10 +435,11 @@ function InstanceCard({
       <div className="instance-side">
         <div className="row" style={{ flexWrap: 'nowrap', gap: 10 }}>
           <span className={`small ${inst.status === 'error' ? 'neg' : isRunning ? 'pos' : 'muted'}`} style={{ fontWeight: 500 }}>
-            {inst.status === 'error' ? (isRunning ? 'Error · retrying' : 'Error') : isRunning ? 'Running' : 'Stopped'}
+            {inst.status === 'error' ? (isRunning ? 'Error · retrying' : 'Error') : isRunning ? 'Running' : enabled ? 'Armed' : 'Stopped'}
           </span>
-          <Switch on={isRunning} label={isRunning ? 'Stop' : 'Start'} onChange={toggle} disabled={busy || (!isRunning && (!stopped || blocked))} />
+          <Switch on={enabled} label={auto ? (enabled ? 'Disarm' : 'Arm') : (enabled ? 'Stop' : 'Start')} onChange={toggle} disabled={busy || (!enabled && (!stopped || (!auto && blocked)))} />
         </div>
+        {auto && enabled && <span className="small muted">{auto.status ?? 'Waiting for 09:14 selection'}</span>}
         <div style={{ textAlign: 'right' }}>
           <div className="small muted">Today</div>
           <Pnl value={todayPnl ?? null} className="figure md" />
@@ -550,14 +557,14 @@ function QuantityModal({
 
 function sizeLabel(inst: Instance): string {
   if (inst.size_mode === 'capital') return `${fmtCompact(inst.capital_per_trade ?? 0)}/trade`
-  if (inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT &&
+  if ((inst.opening_option || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) &&
       inst.fixed_quantity === null && inst.sized_quantity === null) return '1 contract lot'
   const n = inst.sized_quantity ?? inst.fixed_quantity ?? inst.quantity
   return `${fmtQty(n)} unit${n === 1 ? '' : 's'}`
 }
 
 function sizeHint(inst: Instance): string {
-  if (inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT &&
+  if ((inst.opening_option || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) &&
       inst.fixed_quantity === null && inst.sized_quantity === null) return 'One exchange lot per trade'
   if (inst.size_mode !== 'capital') return `Fixed: ${fmtQty(inst.sized_quantity ?? inst.quantity)} units per trade`
   const at = inst.sized_quantity !== null && inst.last_price ? ` — ${fmtQty(inst.sized_quantity)} units at ${fmtNum(inst.last_price)}` : ''
@@ -592,6 +599,9 @@ function SignalList({ instanceId, pushed }: { instanceId: number; pushed: Signal
           Execution latency across {latency.data.measured_signals} measured order{latency.data.measured_signals === 1 ? '' : 's'}:
           {' '}submit {latencyLabel(latency.data.submit)}, acknowledgement {latencyLabel(latency.data.acknowledgement)}, fill {latencyLabel(latency.data.fill)}.
         </Note>
+      )}
+      {!!latency.data?.tick_to_dispatch?.samples && (
+        <Note>Tick receipt to broker dispatch {latencyLabel(latency.data.tick_to_dispatch, true)}.</Note>
       )}
       {latency.data && latency.data.window_signals > 0 && latency.data.measured_signals === 0 && (
         <Note tone="warn">Latency measurement is ready. Existing orders predate monotonic tracing; results will appear after the next live order.</Note>
@@ -634,9 +644,10 @@ function SignalList({ instanceId, pushed }: { instanceId: number; pushed: Signal
   )
 }
 
-function latencyLabel(metric: LatencyMetric): string {
+function latencyLabel(metric: LatencyMetric, includeP99 = false): string {
   if (!metric.samples || metric.p50_ms === null || metric.p95_ms === null) return 'waiting for data'
-  return `p50 ${fmtLatency(metric.p50_ms)}, p95 ${fmtLatency(metric.p95_ms)}`
+  const tail = includeP99 && metric.p99_ms != null ? `, p99 ${fmtLatency(metric.p99_ms)}` : ''
+  return `p50 ${fmtLatency(metric.p50_ms)}, p95 ${fmtLatency(metric.p95_ms)}${tail}`
 }
 
 function fmtLatency(ms: number): string {

@@ -141,6 +141,12 @@ export interface Instance {
   status: InstanceStatus
   /** Whether the instance is active, including while a broker audit is retried. */
   active?: boolean
+  opening_option?: {
+    side: 'CE' | 'PE'
+    armed: boolean
+    selected_on: string | null
+    status: string | null
+  }
   quantity: number
   max_order_qty: number
   max_position: number
@@ -343,6 +349,7 @@ export interface LatencyMetric {
   samples: number
   p50_ms: number | null
   p95_ms: number | null
+  p99_ms?: number | null
   max_ms: number | null
 }
 
@@ -350,6 +357,7 @@ export interface LatencySummary {
   window_signals: number
   measured_signals: number
   submit: LatencyMetric
+  tick_to_dispatch?: LatencyMetric
   acknowledgement: LatencyMetric
   fill: LatencyMetric
 }
@@ -369,6 +377,7 @@ export type OrdersMessage =
   | { type: 'order_update'; account_id: number; order: Order }
   | { type: 'strategy_signal'; account_id: number; signal: Signal }
   | { type: 'strategy_status'; account_id: number; instance_id: number; status: InstanceStatus; error: string | null; active?: boolean }
+  | { type: 'strategy_opening_reference'; account_id: number; instance_id: number }
   | { type: 'ack' | 'error' | 'pong'; action?: string; request_id?: string; [key: string]: unknown }
 
 export type TickerMessage =

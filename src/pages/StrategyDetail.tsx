@@ -193,8 +193,9 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const { strategies, reload } = useSummary()
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const mine = (strategies.data?.strategies ?? []).filter((i) => i.deployment_key === s.key)
-  const [symbol, setSymbol] = useState(mine[0]?.symbol ?? s.default_symbol ?? '')
+  const referenceDerivatives = s.key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
+  const mine = (strategies.data?.strategies ?? []).filter((i) => i.deployment_key === s.key || (referenceDerivatives && i.opening_option))
+  const [symbol, setSymbol] = useState(mine.find((i) => !i.opening_option)?.symbol ?? s.default_symbol ?? '')
   const requestedTimeframe = params.get('tf')
   const [timeframe, setTimeframe] = useState(requestedTimeframe && s.timeframes.includes(requestedTimeframe) ? requestedTimeframe : s.default_timeframe)
   const [sizing, setSizing] = useState<SizingDraft>(sizingDraft())
@@ -203,7 +204,22 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const [note, setNote] = useState<string | null>(null)
   const optionSignals = s.key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = s.key === OPENING_CLOSE_DEPLOYMENT && !s.backtest_symbol
-  const referenceDerivatives = s.key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
+
+  async function armPair() {
+    if (!window.confirm(`Arm Auto CE + PE on ${account.label}? Each leg can place real orders from the next 09:15 IST opening, using one lot by default.`)) return
+    setBusy(true)
+    setError(null)
+    setNote(null)
+    try {
+      await unwrap(api.POST('/api/strategies/opening-option-pair', { body: { account_id: account.id } }))
+      setNote('CE and PE are armed for the 09:14 IST selection. Manage each leg in My strategies.')
+      reload()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -262,6 +278,12 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
             <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
         </form>
+        {referenceDerivatives && account.broker === 'fyers' && (
+          <div className="stack tight">
+            <p className="small muted">At 09:14 IST, select a call and put on 100-point strikes, each more than 100 points in the money.</p>
+            <div><button type="button" disabled={busy} onClick={() => void armPair()}>Arm Auto CE + PE</button></div>
+          </div>
+        )}
         <ErrorBox error={error} />
         {note && <Note onClose={() => setNote(null)}>{note}</Note>}
       </section>
@@ -273,8 +295,10 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
             {mine.map((i) => (
               <button key={i.id} className="list-row instance-row" onClick={() => navigate('/my-strategies')}>
                 <span className={`dot ${i.status === 'running' ? 'good' : i.status === 'error' ? 'bad' : ''}`} />
-                <span className="mono grow ellipsis" style={{ textAlign: 'left' }}>{shortSymbol(i.symbol)} · {i.timeframe}</span>
-                <span className="small muted">{i.status}</span>
+                <span className="mono grow ellipsis" style={{ textAlign: 'left' }}>
+                  {i.opening_option ? `${i.opening_option.side} · ${i.opening_option.selected_on ? shortSymbol(i.symbol) : 'Pending selection'}` : `${shortSymbol(i.symbol)} · ${i.timeframe}`}
+                </span>
+                <span className="small muted">{i.opening_option?.armed && i.status === 'stopped' ? 'Armed' : i.status}</span>
                 <Icon name="arrow" size={14} className="muted" />
               </button>
             ))}
