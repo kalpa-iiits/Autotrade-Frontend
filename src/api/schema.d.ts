@@ -954,6 +954,11 @@ export interface components {
         OpeningOptionPairCreate: {
             /** Account Id */
             account_id: number;
+            /**
+             * Deployment Key
+             * @default nifty-open-reference-futures-1pt
+             */
+            deployment_key?: string;
             /** Ce Quantity */
             ce_quantity?: number | null;
             /** Pe Quantity */

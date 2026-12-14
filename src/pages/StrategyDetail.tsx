@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, isOpeningReferenceDerivatives, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -46,7 +46,7 @@ export default function StrategyDetail() {
           {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
           {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
           {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}`} s={s} account={account} />}
-          {account ? <StrategyTester key={`${account.id}-${s.key}`} s={s} account={account} /> : <NeedAccount />}
+          {account ? <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} /> : <NeedAccount />}
           <div className="split even" style={{ alignItems: 'start' }}>
             <Rules s={s} />
             <Params s={s} />
@@ -196,8 +196,11 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const { strategies, reload } = useSummary()
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const referenceDerivatives = s.key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
-  const mine = (strategies.data?.strategies ?? []).filter((i) => i.deployment_key === s.key || (referenceDerivatives && i.opening_option))
+  const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
+  const mine = (strategies.data?.strategies ?? []).filter((i) =>
+    i.deployment_key === s.key ||
+    (i.opening_option && (i.opening_option.deployment_key ?? OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) === s.key),
+  )
   const [symbol, setSymbol] = useState(mine.find((i) => !i.opening_option)?.symbol ?? s.default_symbol ?? '')
   const requestedTimeframe = params.get('tf')
   const [timeframe, setTimeframe] = useState(requestedTimeframe && s.timeframes.includes(requestedTimeframe) ? requestedTimeframe : s.default_timeframe)
@@ -240,6 +243,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
     try {
       await unwrap(api.POST('/api/strategies/opening-option-pair', { body: {
         account_id: account.id,
+        deployment_key: s.key,
         ce_quantity: openingQuantity.CE === undefined ? undefined : (Number(openingQuantity.CE) || null),
         pe_quantity: openingQuantity.PE === undefined ? undefined : (Number(openingQuantity.PE) || null),
       } }))

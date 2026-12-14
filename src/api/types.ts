@@ -143,6 +143,7 @@ export interface Instance {
   active?: boolean
   opening_option?: {
     side: 'CE' | 'PE'
+    deployment_key?: string
     armed: boolean
     selected_on: string | null
     lots?: number | null

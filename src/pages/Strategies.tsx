@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, loadCatalog, loadPerformance, loadStrategies, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -300,8 +300,8 @@ function InstanceCard({
   const blocked = needsLogin(account)
   const optionSignals = inst.deployment_key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = inst.deployment_key === OPENING_CLOSE_DEPLOYMENT
-  const referenceDerivatives = !!auto || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
-  const deploymentKey = auto ? OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT : inst.deployment_key
+  const referenceDerivatives = !!auto || isOpeningReferenceDerivatives(inst.deployment_key)
+  const deploymentKey = auto ? (auto.deployment_key ?? OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) : inst.deployment_key
 
   async function act(fn: () => Promise<void>) {
     setBusy(true)
@@ -557,7 +557,7 @@ function QuantityModal({
 
 function sizeLabel(inst: Instance): string {
   if (inst.size_mode === 'capital') return `${fmtCompact(inst.capital_per_trade ?? 0)}/trade`
-  if ((inst.opening_option || inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) &&
+  if ((inst.opening_option || isOpeningReferenceDerivatives(inst.deployment_key)) &&
       inst.fixed_quantity === null && inst.sized_quantity === null) {
     const quantity = inst.opening_option ? openingQuantityValue(inst) : ''
     return quantity ? `~${fmtQty(Number(quantity))} units` : '1 contract lot'
@@ -568,7 +568,7 @@ function sizeLabel(inst: Instance): string {
 
 function sizeHint(inst: Instance): string {
   if (inst.opening_option) return `${sizeLabel(inst)} per entry`
-  if (inst.deployment_key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT &&
+  if (isOpeningReferenceDerivatives(inst.deployment_key) &&
       inst.fixed_quantity === null && inst.sized_quantity === null) return 'One exchange lot per trade'
   if (inst.size_mode !== 'capital') return `Fixed: ${fmtQty(inst.sized_quantity ?? inst.quantity)} units per trade`
   const at = inst.sized_quantity !== null && inst.last_price ? ` — ${fmtQty(inst.sized_quantity)} units at ${fmtNum(inst.last_price)}` : ''

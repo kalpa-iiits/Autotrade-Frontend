@@ -8,6 +8,10 @@ export const OPTION_SIGNAL_DEPLOYMENT = 'nifty-previous-candle-reversal-atm-opti
 export const OPENING_CLOSE_DEPLOYMENT = 'nifty-opening-close-reversal-atm-options'
 export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futures-1pt'
 
+export function isOpeningReferenceDerivatives(key: string): boolean {
+  return key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT || key === 'nifty-open-reference-futures-1pt-tp50'
+}
+
 export function openingQuantityValue(inst?: Instance): string {
   if (inst?.fixed_quantity != null) return String(inst.fixed_quantity)
   const lots = inst?.opening_option?.lots ?? 1
