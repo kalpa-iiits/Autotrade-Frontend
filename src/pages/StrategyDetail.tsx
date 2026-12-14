@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, isOpeningReferenceDerivatives, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -198,8 +198,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const navigate = useNavigate()
   const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
   const mine = (strategies.data?.strategies ?? []).filter((i) =>
-    i.deployment_key === s.key ||
-    (i.opening_option && (i.opening_option.deployment_key ?? OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) === s.key),
+    i.deployment_key === s.key || catalogDeploymentKey(i) === s.key,
   )
   const [symbol, setSymbol] = useState(mine.find((i) => !i.opening_option)?.symbol ?? s.default_symbol ?? '')
   const requestedTimeframe = params.get('tf')

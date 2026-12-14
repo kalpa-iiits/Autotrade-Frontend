@@ -12,6 +12,11 @@ export function isOpeningReferenceDerivatives(key: string): boolean {
   return key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT || key === 'nifty-open-reference-futures-1pt-tp50'
 }
 
+export function catalogDeploymentKey(inst: Pick<Instance, 'deployment_key' | 'opening_option'>): string {
+  if (!inst.opening_option) return inst.deployment_key
+  return inst.opening_option.deployment_key ?? OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
+}
+
 export function openingQuantityValue(inst?: Instance): string {
   if (inst?.fixed_quantity != null) return String(inst.fixed_quantity)
   const lots = inst?.opening_option?.lots ?? 1

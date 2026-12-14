@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -96,7 +96,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
   )
   const p = perf.data?.summary.all
   const curve = useMemo(() => [0, ...(perf.data?.trades.map((t) => t.cum_pnl) ?? [])], [perf.data])
-  const running = (instances ?? []).filter((i) => i.deployment_key === s.key && i.status === 'running').length
+  const running = (instances ?? []).filter((i) => catalogDeploymentKey(i) === s.key && i.status === 'running').length
   const report = `/strategies/${s.key}`
   return (
     <section className="card library-card" onClick={() => navigate(report)}>
@@ -301,7 +301,7 @@ function InstanceCard({
   const optionSignals = inst.deployment_key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = inst.deployment_key === OPENING_CLOSE_DEPLOYMENT
   const referenceDerivatives = !!auto || isOpeningReferenceDerivatives(inst.deployment_key)
-  const deploymentKey = auto ? (auto.deployment_key ?? OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT) : inst.deployment_key
+  const deploymentKey = catalogDeploymentKey(inst)
 
   async function act(fn: () => Promise<void>) {
     setBusy(true)
