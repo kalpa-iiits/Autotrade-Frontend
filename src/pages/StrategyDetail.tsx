@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -22,10 +22,12 @@ const RULE_LOOK: Record<RuleKind, { icon: IconName; color: string }> = {
 
 export default function StrategyDetail() {
   const { key = '' } = useParams()
+  const [params] = useSearchParams()
   const account = useCurrentAccount()
   const item = useLoad(() => unwrap<CatalogStrategy>(api.GET('/api/strategies/catalog/{key}', { params: { path: { key } } })), [key])
   const s = item.data
   const deploymentMode = s ? deploymentPanelMode(s, account) : 'none'
+  const pairName = params.get('mode') === 'manual' ? undefined : openingOptionPairName(key)
 
   return (
     <Page
@@ -33,10 +35,10 @@ export default function StrategyDetail() {
         <span className="row" style={{ gap: 10 }}>
           <Link to="/strategies" className="muted" style={{ textDecoration: 'none', fontWeight: 400 }}>Strategies</Link>
           <span className="faint" style={{ fontWeight: 400 }}>/</span>
-          <span className="mono">{s?.label ?? key}</span>
+          <span className="mono">{pairName ?? s?.label ?? key}</span>
         </span>
       }
-      sub={s ? <Intro s={s} /> : undefined}
+      sub={pairName ? 'Automated NIFTY call and put trading on FYERS.' : s ? <Intro s={s} /> : undefined}
       band
     >
       <ErrorBox error={item.error} />
@@ -45,12 +47,24 @@ export default function StrategyDetail() {
         <>
           {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
           {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
-          {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}`} s={s} account={account} />}
-          {account ? <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} /> : <NeedAccount />}
-          <div className="split even" style={{ alignItems: 'start' }}>
-            <Rules s={s} />
-            <Params s={s} />
-          </div>
+          {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${pairName ? 'auto' : 'manual'}`} s={s} account={account} pairName={pairName} />}
+          {pairName ? (
+            <Card title="Manual single-contract strategies">
+              <div className="row" style={{ gap: 16 }}>
+                <Link to={`/strategies/${s.key}?mode=manual`}>50-point target</Link>
+                <Link to={`/strategies/${OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT}`}>100-point target</Link>
+              </div>
+            </Card>
+          ) : (
+            <>
+              {account ? <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} /> : <NeedAccount />}
+              <div className="split even" style={{ alignItems: 'start' }}>
+                <Rules s={s} />
+                <Params s={s} />
+              </div>
+            </>
+          )}
+          {pairName && !account && <NeedAccount />}
         </>
       )}
     </Page>
@@ -192,14 +206,13 @@ export function PaperOnlyPanel({ account }: { account: Account | null }) {
 const OPTION_SIDES = ['CE', 'PE'] as const
 type OptionSide = typeof OPTION_SIDES[number]
 
-function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
+function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Account; pairName?: string }) {
   const { strategies, reload } = useSummary()
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const pairName = openingOptionPairName(s.key)
   const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
   const mine = (strategies.data?.strategies ?? []).filter((i) =>
-    i.deployment_key === s.key || catalogDeploymentKey(i) === s.key,
+    pairName ? i.opening_option && catalogDeploymentKey(i) === s.key : i.deployment_key === s.key,
   )
   const [symbol, setSymbol] = useState(mine.find((i) => !i.opening_option)?.symbol ?? s.default_symbol ?? '')
   const requestedTimeframe = params.get('tf')
@@ -279,9 +292,9 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
       <section className="card stack" id="deploy">
         <div>
           <h2 style={{ fontSize: 17 }}>Deploy on {account.label}</h2>
-          <p className="small muted" style={{ marginTop: 4 }}>
+          {!pairName && <p className="small muted" style={{ marginTop: 4 }}>
             Added stopped. Once started, it places {s.paper_only ? 'simulated paper orders' : 'real orders'} on this account.
-          </p>
+          </p>}
         </div>
         {s.key === 'nifty-max5-forward-paper' && (
           <Note tone="warn">
@@ -289,7 +302,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
             INR 1 crore paper cash to allow the full 325-unit simulated exposure.
           </Note>
         )}
-        <form className="stack" onSubmit={submit}>
+        {!pairName && <form className="stack" onSubmit={submit}>
           <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
             <label className="field grow" style={{ minWidth: 220 }}>
               {optionSignals ? 'Signal instrument' : 'Instrument'}
@@ -312,11 +325,11 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
           <div className="deploy-submit">
             <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
-        </form>
+        </form>}
+        {pairName && account.broker !== 'fyers' && <p className="small muted">Choose a FYERS account to arm the auto pair.</p>}
         {pairName && account.broker === 'fyers' && (
           <form className="stack tight" onSubmit={armPair}>
-            <h3>{pairName}</h3>
-            <p className="small muted">Select a call and put at 09:20 IST, each more than 100 points in the money on 100-point strikes. Each leg can go long or short against its own EMA(100), with a 50-point trade target and a 100-point basket target.</p>
+            <p className="small muted">At 09:20 IST, the strategy selects a call and put, each more than 100 points in the money on 100-point strikes. Each leg’s first trade requires a crossover of its own 1-minute EMA(100) and two consecutive one-second closes on the new side. The strategy takes 50 points per trade and stops for the day at 100 combined points or 15:00 IST.</p>
             <div className="row" style={{ gap: 16 }}>
               {OPTION_SIDES.map((side) => (
                 <label key={side} className="field">
