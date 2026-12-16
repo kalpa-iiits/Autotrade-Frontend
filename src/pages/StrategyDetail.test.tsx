@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { Account, CatalogStrategy } from '../api/types'
+import { api } from '../api/client'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { searchInstruments } from '../strategies'
-import {
+import StrategyDetail, {
   BacktestOnlyPanel,
   PaperOnlyPanel,
   deploymentPanelMode,
@@ -19,7 +20,50 @@ vi.mock(import('../strategies'), async (importOriginal) => ({
   searchInstruments: vi.fn(),
 }))
 
+vi.mock(import('../accounts'), async (importOriginal) => ({
+  ...await importOriginal(),
+  useCurrentAccount: () => ({ id: 1, broker: 'fyers', label: 'Test FYERS' }) as Account,
+}))
+
+vi.mock('../summary', () => ({
+  useSummary: () => ({ strategies: { data: { strategies: [] } }, reload: vi.fn() }),
+}))
+
 describe('strategy deployment access', () => {
+  it('restores the detail sections and uses the auto pair’s long and short rules', async () => {
+    const key = 'nifty-open-reference-futures-1pt-tp50'
+    const catalog = {
+      key, label: 'Opening Reference · Long Only', description: 'Buy one manual contract.',
+      default_timeframe: '1m', timeframes: ['1m'], default_symbol: 'NSE:NIFTY50-INDEX',
+      max_order_qty: 1_800, max_position: 1_800,
+      opening_option_details: {
+        description: 'Either leg can go long or short.', tags: ['NIFTY Options'],
+        rules: [
+          { kind: 'entry_long', title: 'Long entry', conditions: ['Two closes above the EMA.'] },
+          { kind: 'entry_short', title: 'Short entry', conditions: ['Two closes below the EMA.'] },
+        ],
+        params: [{ name: 'ema_length', title: 'EMA length', value: 100, default: 100, description: null }],
+      },
+    } as CatalogStrategy
+    const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
+    try {
+      render(<MemoryRouter initialEntries={[`/strategies/${key}`]}>
+        <Routes><Route path="/strategies/:key" element={<StrategyDetail />} /></Routes>
+      </MemoryRouter>)
+
+      expect(await screen.findByText('Either leg can go long or short.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Arm Auto CE + PE' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Backtest data' })).toBeInTheDocument()
+      expect(screen.getByText('Trigger conditions')).toBeInTheDocument()
+      expect(screen.getByText('Long entry')).toBeInTheDocument()
+      expect(screen.getByText('Short entry')).toBeInTheDocument()
+      expect(screen.getByText('EMA length')).toBeInTheDocument()
+      expect(screen.queryByText('Buy one manual contract.')).not.toBeInTheDocument()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
   it('keeps backtests non-deployable and restricts paper-only strategies', () => {
     expect(deploymentPanelMode({ backtest_only: true, paper_only: false }, paper)).toBe('backtest-only')
     expect(deploymentPanelMode({ backtest_only: false, paper_only: true }, live)).toBe('paper-only')

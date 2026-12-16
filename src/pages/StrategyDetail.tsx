@@ -25,9 +25,11 @@ export default function StrategyDetail() {
   const [params] = useSearchParams()
   const account = useCurrentAccount()
   const item = useLoad(() => unwrap<CatalogStrategy>(api.GET('/api/strategies/catalog/{key}', { params: { path: { key } } })), [key])
-  const s = item.data
-  const deploymentMode = s ? deploymentPanelMode(s, account) : 'none'
   const pairName = params.get('mode') === 'manual' ? undefined : openingOptionPairName(key)
+  const autoDetails = pairName ? item.data?.opening_option_details : undefined
+  const s = item.data && autoDetails ? { ...item.data, ...autoDetails } : item.data
+  const deploymentMode = s ? deploymentPanelMode(s, account) : 'none'
+  const showDetails = !pairName || !!autoDetails
 
   return (
     <Page
@@ -38,7 +40,7 @@ export default function StrategyDetail() {
           <span className="mono">{pairName ?? s?.label ?? key}</span>
         </span>
       }
-      sub={pairName ? 'Automated NIFTY call and put trading on FYERS.' : s ? <Intro s={s} /> : undefined}
+      sub={s && showDetails ? <Intro s={s} /> : undefined}
       band
     >
       <ErrorBox error={item.error} />
@@ -48,23 +50,31 @@ export default function StrategyDetail() {
           {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
           {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
           {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${pairName ? 'auto' : 'manual'}`} s={s} account={account} pairName={pairName} />}
-          {pairName ? (
+          {pairName && (
+            <section className="card tester" id="performance">
+              <header className="tester-head">
+                <h2>Backtest data</h2>
+                <span className="small muted">NIFTY call and put basket</span>
+              </header>
+              <p className="tester-loading small muted">This replay requires historical one-second OHLC and one-minute EMA warm-up data for both option contracts.</p>
+            </section>
+          )}
+          {!pairName && account && <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} />}
+          {!account && <NeedAccount />}
+          {showDetails && (
+            <div className="split even" style={{ alignItems: 'start' }}>
+              <Rules s={s} />
+              <Params s={s} showTitles={!!pairName} />
+            </div>
+          )}
+          {pairName && (
             <Card title="Manual single-contract strategies">
               <div className="row" style={{ gap: 16 }}>
                 <Link to={`/strategies/${s.key}?mode=manual`}>50-point target</Link>
                 <Link to={`/strategies/${OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT}`}>100-point target</Link>
               </div>
             </Card>
-          ) : (
-            <>
-              {account ? <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} /> : <NeedAccount />}
-              <div className="split even" style={{ alignItems: 'start' }}>
-                <Rules s={s} />
-                <Params s={s} />
-              </div>
-            </>
           )}
-          {pairName && !account && <NeedAccount />}
         </>
       )}
     </Page>
@@ -113,7 +123,7 @@ function paramText(v: unknown): string {
   return v === null || v === undefined ? '—' : String(v)
 }
 
-function Params({ s }: { s: CatalogStrategy }) {
+function Params({ s, showTitles }: { s: CatalogStrategy; showTitles: boolean }) {
   return (
     <Card title="Parameters" count={s.params.length} flush>
       <div className="table-wrap">
@@ -128,7 +138,7 @@ function Params({ s }: { s: CatalogStrategy }) {
             {s.params.map((p) => (
               <tr key={p.name}>
                 <td style={{ whiteSpace: 'normal' }}>
-                  <span className="mono small">{p.name}</span>
+                  <span className="mono small">{showTitles ? p.title : p.name}</span>
                   {p.description && <div className="sub">{p.description}</div>}
                 </td>
                 <td className="num">
@@ -329,7 +339,6 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
         {pairName && account.broker !== 'fyers' && <p className="small muted">Choose a FYERS account to arm the auto pair.</p>}
         {pairName && account.broker === 'fyers' && (
           <form className="stack tight" onSubmit={armPair}>
-            <p className="small muted">At 09:20 IST, the strategy selects a call and put, each more than 100 points in the money on 100-point strikes. Each leg’s first trade requires a crossover of its own 1-minute EMA(100) and two consecutive one-second closes on the new side. The strategy takes 50 points per trade and stops for the day at 100 combined points or 15:00 IST.</p>
             <div className="row" style={{ gap: 16 }}>
               {OPTION_SIDES.map((side) => (
                 <label key={side} className="field">
