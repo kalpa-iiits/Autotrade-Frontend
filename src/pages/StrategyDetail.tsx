@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -196,7 +196,8 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const { strategies, reload } = useSummary()
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
+  const pairName = openingOptionPairName(s.key)
+  const referenceDerivatives = pairName !== undefined
   const mine = (strategies.data?.strategies ?? []).filter((i) =>
     i.deployment_key === s.key || catalogDeploymentKey(i) === s.key,
   )
@@ -233,9 +234,9 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
 
   async function armPair(e: FormEvent) {
     e.preventDefault()
-    if (!validOpeningQuantity || !strategies.data) return
+    if (!pairName || !validOpeningQuantity || !strategies.data) return
     const quantities = OPTION_SIDES.map((side) => `${side} ${quantityValue(side) ? `${quantityValue(side)} units` : 'one exchange lot'}`)
-    if (!window.confirm(`Arm Auto CE + PE on ${account.label}? From the next 09:15 IST opening, real entries can use these quantities per trade. ${quantities.join(', ')}.`)) return
+    if (!window.confirm(`Arm ${pairName} on ${account.label}? The pair is selected at 09:20 IST and can open real long or short positions. ${quantities.join(', ')} per trade.`)) return
     setBusy(true)
     setError(null)
     setNote(null)
@@ -246,7 +247,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
         ce_quantity: openingQuantity.CE === undefined ? undefined : (Number(openingQuantity.CE) || null),
         pe_quantity: openingQuantity.PE === undefined ? undefined : (Number(openingQuantity.PE) || null),
       } }))
-      setNote('CE and PE are armed for the 09:14 IST selection. Manage each leg in My strategies.')
+      setNote('CE and PE are armed for the 09:20 IST selection. Manage each leg in My strategies.')
       reload()
     } catch (err) {
       setError(errorMessage(err))
@@ -300,7 +301,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
               {symbol && <span className="field-note">{symbolKind(symbol)}</span>}
               {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
               {directOpeningClose && <span className="field-note">Use the selected chart for signals. NIFTY 50 spot selects its ATM call and put.</span>}
-              {referenceDerivatives && <span className="field-note">The selected contract drives the signals. Start before 09:15 IST.</span>}
+              {referenceDerivatives && <span className="field-note">The reference is the selected contract’s 100-period EMA on completed one-minute candles. Start before 09:20 IST.</span>}
             </label>
             <div className="stack" style={{ gap: 6 }}>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>Timeframe</span>
@@ -312,9 +313,10 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
             <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
         </form>
-        {referenceDerivatives && account.broker === 'fyers' && (
+        {pairName && account.broker === 'fyers' && (
           <form className="stack tight" onSubmit={armPair}>
-            <p className="small muted">At 09:14 IST, select a call and put on 100-point strikes, each more than 100 points in the money.</p>
+            <h3>{pairName}</h3>
+            <p className="small muted">Select a call and put at 09:20 IST, each more than 100 points in the money on 100-point strikes. Each leg can go long or short against its own EMA(100), with a 50-point trade target and a 100-point basket target.</p>
             <div className="row" style={{ gap: 16 }}>
               {OPTION_SIDES.map((side) => (
                 <label key={side} className="field">
