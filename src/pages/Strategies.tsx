@@ -90,7 +90,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
   const pairName = openingOptionPairName(s.key)
   const tested = account ? testSymbol(account, s) : null
   const timeframe = testTimeframe(s)
-  const canTest = !!account && !needsLogin(account)
+  const canTest = !pairName && !!account && !needsLogin(account)
   const perf = useLoad(
     () => (canTest && tested ? loadPerformance(s.key, account.id, tested, timeframe, presetRange(DEFAULT_RANGE), undefined, undefined, s.backtest_fixed_quantity) : Promise.resolve(undefined)),
     [s.key, account?.id, tested, timeframe, canTest],
@@ -98,9 +98,27 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
   const p = perf.data?.summary.all
   const curve = useMemo(() => [0, ...(perf.data?.trades.map((t) => t.cum_pnl) ?? [])], [perf.data])
   const running = (instances ?? []).filter((i) =>
-    !i.opening_option?.retired && catalogDeploymentKey(i) === s.key && i.status === 'running',
+    !i.opening_option?.retired && (!pairName || i.opening_option) &&
+    catalogDeploymentKey(i) === s.key && i.status === 'running',
   ).length
   const report = `/strategies/${s.key}`
+  if (pairName) {
+    return (
+      <section className="card library-card" onClick={() => navigate(report)}>
+        <div className="library-info">
+          <div className="row" style={{ gap: 10 }}>
+            <h3 className="mono ellipsis"><Link to={report} className="plain-link">{pairName}</Link></h3>
+            {running > 0 && <Pill tone="good" dot="good">{running === 2 ? 'Both legs running' : '1 leg running'}</Pill>}
+          </div>
+          <p className="small muted library-desc">Auto-selects a NIFTY call and put at 09:20 IST. Both legs trade long or short on EMA crossovers, with a 50-point trade target and a 100-point basket target.</p>
+        </div>
+        <Link to={report} className="library-go" onClick={(e) => e.stopPropagation()}>
+          <span>Open strategy</span>
+          <Icon name="arrow" size={16} />
+        </Link>
+      </section>
+    )
+  }
   return (
     <section className="card library-card" onClick={() => navigate(report)}>
       <div className="library-info">
@@ -108,7 +126,6 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
           <h3 className="mono ellipsis"><Link to={report} className="plain-link">{s.label}</Link></h3>
           {running > 0 && <Pill tone="good" dot="good">Running{running > 1 ? ` · ${running}` : ''}</Pill>}
         </div>
-        {pairName && <div className="small muted">{pairName}</div>}
         <p className="small muted library-desc">{s.description}</p>
         <div className="row" style={{ gap: 6 }}>
           {s.tags.map((t) => <span key={t} className="chip">{t}</span>)}
@@ -376,7 +393,7 @@ function InstanceCard({
     <section className="card strategy-card">
       <div className="instance-main">
         <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-          <h3 className="ellipsis"><Link to={`/strategies/${deploymentKey}?symbol=${encodeURIComponent(inst.symbol)}&tf=${inst.timeframe}`} className="plain-link">{inst.label}</Link></h3>
+          <h3 className="ellipsis"><Link to={`/strategies/${deploymentKey}?symbol=${encodeURIComponent(inst.symbol)}&tf=${inst.timeframe}${!auto && openingOptionPairName(deploymentKey) ? '&mode=manual' : ''}`} className="plain-link">{inst.label}</Link></h3>
         </div>
         <p className="small muted instance-desc">{inst.description}</p>
         <div className="actions">

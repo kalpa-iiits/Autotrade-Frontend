@@ -30,11 +30,10 @@ vi.mock('../strategies', async (importOriginal) => ({
   ...await importOriginal<typeof import('../strategies')>(),
   loadCatalog: async () => ({
     strategies: [
-      { key: keys.tp100, label: 'Opening Reference TP 100', tags: [], default_timeframe: '1m' },
       { key: keys.tp50, label: 'Opening Reference TP 50', tags: [], default_timeframe: '1m' },
       { key: keys.intraday, label: 'Intraday Breakout', tags: [], default_timeframe: '5m' },
     ],
-    pagination: { page: 1, total_pages: 1, total: 3 },
+    pagination: { page: 1, total_pages: 1, total: 2 },
   }),
   loadPerformance: async () => undefined,
 }))
@@ -47,11 +46,9 @@ it('shows the remaining auto pair and excludes retired and stopped option legs f
     return within(heading.closest('section')!)
   }
 
-  const manual = await card('Opening Reference TP 100')
-  expect(manual.queryByText('NIFTY EMA 100 Crossover')).not.toBeInTheDocument()
-  expect(manual.queryByText(/^Running/)).not.toBeInTheDocument()
-  const auto = await card('Opening Reference TP 50')
-  expect(auto.getByText('NIFTY EMA 100 Crossover')).toBeInTheDocument()
-  expect(auto.getByText('Running', { exact: true })).toBeInTheDocument()
+  const auto = await card('NIFTY EMA 100 Crossover')
+  expect(auto.getByText('1 leg running')).toBeInTheDocument()
+  expect(auto.getByText('Open strategy')).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: /^Opening Reference TP/ })).not.toBeInTheDocument()
   expect((await card('Intraday Breakout')).getByText('Running', { exact: true })).toBeInTheDocument()
 })
