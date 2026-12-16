@@ -47,8 +47,9 @@ it('shows the remaining auto pair and excludes retired and stopped option legs f
   }
 
   const auto = await card('NIFTY EMA 100 Crossover')
-  expect(auto.getByText('1 leg running')).toBeInTheDocument()
-  expect(auto.getByText('Open strategy')).toBeInTheDocument()
+  expect(auto.getByText('Running', { exact: true })).toBeInTheDocument()
+  expect(auto.getByText('Backtest · NIFTY CE + PE · 1s')).toBeInTheDocument()
+  expect(auto.getByText('See strategy details')).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: /^Opening Reference TP/ })).not.toBeInTheDocument()
   expect((await card('Intraday Breakout')).getByText('Running', { exact: true })).toBeInTheDocument()
 })
