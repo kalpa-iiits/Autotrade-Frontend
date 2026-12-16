@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -197,7 +197,7 @@ function DeployPanel({ s, account }: { s: CatalogStrategy; account: Account }) {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const pairName = openingOptionPairName(s.key)
-  const referenceDerivatives = pairName !== undefined
+  const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
   const mine = (strategies.data?.strategies ?? []).filter((i) =>
     i.deployment_key === s.key || catalogDeploymentKey(i) === s.key,
   )
