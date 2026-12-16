@@ -8,8 +8,17 @@ export const OPTION_SIGNAL_DEPLOYMENT = 'nifty-previous-candle-reversal-atm-opti
 export const OPENING_CLOSE_DEPLOYMENT = 'nifty-opening-close-reversal-atm-options'
 export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futures-1pt'
 
+const OPENING_OPTION_PAIR_NAMES = new Map([
+  [OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, 'NIFTY EMA 100 Crossover · Pair 2'],
+  ['nifty-open-reference-futures-1pt-tp50', 'NIFTY EMA 100 Crossover · Pair 1'],
+])
+
+export function openingOptionPairName(key: string): string | undefined {
+  return OPENING_OPTION_PAIR_NAMES.get(key)
+}
+
 export function isOpeningReferenceDerivatives(key: string): boolean {
-  return key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT || key === 'nifty-open-reference-futures-1pt-tp50'
+  return openingOptionPairName(key) !== undefined
 }
 
 export function catalogDeploymentKey(inst: Pick<Instance, 'deployment_key' | 'opening_option'>): string {

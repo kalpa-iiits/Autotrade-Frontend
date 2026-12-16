@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -87,6 +87,7 @@ function Library({ account }: { account: Account | null | undefined }) {
 
 function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: Account | null | undefined; instances: Instance[] | undefined }) {
   const navigate = useNavigate()
+  const pairName = openingOptionPairName(s.key)
   const tested = account ? testSymbol(account, s) : null
   const timeframe = testTimeframe(s)
   const canTest = !!account && !needsLogin(account)
@@ -105,6 +106,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
           <h3 className="mono ellipsis"><Link to={report} className="plain-link">{s.label}</Link></h3>
           {running > 0 && <Pill tone="good" dot="good">Running{running > 1 ? ` · ${running}` : ''}</Pill>}
         </div>
+        {pairName && <div className="small muted">{pairName}</div>}
         <p className="small muted library-desc">{s.description}</p>
         <div className="row" style={{ gap: 6 }}>
           {s.tags.map((t) => <span key={t} className="chip">{t}</span>)}
@@ -324,7 +326,7 @@ function InstanceCard({
       ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     const prompt = auto
-      ? `Arm ${auto.side} for 09:14 IST? It can place real orders (${size} per trade) on ${where}.`
+      ? `Arm ${auto.side} for 09:20 IST? With both legs armed, it can open real long or short positions (${size} per trade) on ${where}.`
       : `Start ${inst.label} on ${inst.symbol}? It places real orders (${size} per trade) on ${where}.`
     if (!window.confirm(prompt)) return
     void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/start', path))))
@@ -439,7 +441,7 @@ function InstanceCard({
           </span>
           <Switch on={enabled} label={auto ? (enabled ? 'Disarm' : 'Arm') : (enabled ? 'Stop' : 'Start')} onChange={toggle} disabled={busy || (!enabled && (!stopped || (!auto && blocked)))} />
         </div>
-        {auto && enabled && <span className="small muted">{auto.status ?? 'Waiting for 09:14 selection'}</span>}
+        {auto && enabled && <span className="small muted">{auto.status ?? 'Waiting for 09:20 selection'}</span>}
         <div style={{ textAlign: 'right' }}>
           <div className="small muted">Today</div>
           <Pnl value={todayPnl ?? null} className="figure md" />
