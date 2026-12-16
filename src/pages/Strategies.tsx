@@ -102,38 +102,25 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
     catalogDeploymentKey(i) === s.key && i.status === 'running',
   ).length
   const report = `/strategies/${s.key}`
-  if (pairName) {
-    return (
-      <section className="card library-card" onClick={() => navigate(report)}>
-        <div className="library-info">
-          <div className="row" style={{ gap: 10 }}>
-            <h3 className="mono ellipsis"><Link to={report} className="plain-link">{pairName}</Link></h3>
-            {running > 0 && <Pill tone="good" dot="good">{running === 2 ? 'Both legs running' : '1 leg running'}</Pill>}
-          </div>
-          <p className="small muted library-desc">Auto-selects a NIFTY call and put at 09:20 IST. Both legs trade long or short on EMA crossovers, with a 50-point trade target and a 100-point basket target.</p>
-        </div>
-        <Link to={report} className="library-go" onClick={(e) => e.stopPropagation()}>
-          <span>Open strategy</span>
-          <Icon name="arrow" size={16} />
-        </Link>
-      </section>
-    )
-  }
+  const description = pairName
+    ? 'Auto-selects a NIFTY call and put at 09:20 IST. Both legs trade long or short on EMA crossovers, with a 50-point trade target and a 100-point basket target.'
+    : s.description
+  const tags = pairName ? ['NIFTY Options', 'Long and short', 'Live ticks'] : s.tags
   return (
     <section className="card library-card" onClick={() => navigate(report)}>
       <div className="library-info">
         <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
-          <h3 className="mono ellipsis"><Link to={report} className="plain-link">{s.label}</Link></h3>
+          <h3 className="mono ellipsis"><Link to={report} className="plain-link">{pairName ?? s.label}</Link></h3>
           {running > 0 && <Pill tone="good" dot="good">Running{running > 1 ? ` · ${running}` : ''}</Pill>}
         </div>
-        <p className="small muted library-desc">{s.description}</p>
+        <p className="small muted library-desc">{description}</p>
         <div className="row" style={{ gap: 6 }}>
-          {s.tags.map((t) => <span key={t} className="chip">{t}</span>)}
+          {tags.map((t) => <span key={t} className="chip">{t}</span>)}
         </div>
       </div>
       <div className="library-stats">
         <div className="between">
-          <span className="caps tiny">Backtest · {DEFAULT_RANGE} · {tested ? shortSymbol(tested) : 'NIFTY 50'} · {timeframe}</span>
+          <span className="caps tiny">{pairName ? 'Backtest · NIFTY CE + PE · 1s' : `Backtest · ${DEFAULT_RANGE} · ${tested ? shortSymbol(tested) : 'NIFTY 50'} · ${timeframe}`}</span>
         </div>
         {p ? (
           <div className="library-figures">
@@ -147,12 +134,12 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
           </div>
         ) : (
           <div className="small muted">
-            {!account ? 'Add a broker account to backtest it.' : !canTest ? 'Log in to the broker to backtest it.' : perf.error ? `Couldn’t backtest: ${perf.error}` : 'Backtesting…'}
+            {pairName ? 'Replay requires one-second history for both option contracts.' : !account ? 'Add a broker account to backtest it.' : !canTest ? 'Log in to the broker to backtest it.' : perf.error ? `Couldn’t backtest: ${perf.error}` : 'Backtesting…'}
           </div>
         )}
       </div>
       <Link to={report} className="library-go" onClick={(e) => e.stopPropagation()}>
-        <span>See performance report</span>
+        <span>{pairName ? 'See strategy details' : 'See performance report'}</span>
         <Icon name="arrow" size={16} />
       </Link>
     </section>
