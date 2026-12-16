@@ -97,7 +97,9 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
   )
   const p = perf.data?.summary.all
   const curve = useMemo(() => [0, ...(perf.data?.trades.map((t) => t.cum_pnl) ?? [])], [perf.data])
-  const running = (instances ?? []).filter((i) => catalogDeploymentKey(i) === s.key && i.status === 'running').length
+  const running = (instances ?? []).filter((i) =>
+    !i.opening_option?.retired && catalogDeploymentKey(i) === s.key && i.status === 'running',
+  ).length
   const report = `/strategies/${s.key}`
   return (
     <section className="card library-card" onClick={() => navigate(report)}>
@@ -379,7 +381,7 @@ function InstanceCard({
         <p className="small muted instance-desc">{inst.description}</p>
         <div className="actions">
           <button className="sm" onClick={onSignals}>Signal log</button>
-          {(auto || !referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
+          {!auto?.retired && (auto || !referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
             Edit quantity
           </button>}
           {!auto && <button className="sm" disabled={busy || !stopped} onClick={() => setEditing(!editing)} title={stopped ? 'Change symbol or timeframe' : 'Stop it first'}>
@@ -437,9 +439,9 @@ function InstanceCard({
       <div className="instance-side">
         <div className="row" style={{ flexWrap: 'nowrap', gap: 10 }}>
           <span className={`small ${inst.status === 'error' ? 'neg' : isRunning ? 'pos' : 'muted'}`} style={{ fontWeight: 500 }}>
-            {inst.status === 'error' ? (isRunning ? 'Error · retrying' : 'Error') : isRunning ? 'Running' : enabled ? 'Armed' : 'Stopped'}
+            {inst.status === 'error' ? (isRunning ? 'Error · retrying' : 'Error') : auto?.retired ? (isRunning ? 'Exits only' : 'Retired') : isRunning ? 'Running' : enabled ? 'Armed' : 'Stopped'}
           </span>
-          <Switch on={enabled} label={auto ? (enabled ? 'Disarm' : 'Arm') : (enabled ? 'Stop' : 'Start')} onChange={toggle} disabled={busy || (!enabled && (!stopped || (!auto && blocked)))} />
+          {!auto?.retired && <Switch on={enabled} label={auto ? (enabled ? 'Disarm' : 'Arm') : (enabled ? 'Stop' : 'Start')} onChange={toggle} disabled={busy || (!enabled && (!stopped || (!auto && blocked)))} />}
         </div>
         {auto && enabled && <span className="small muted">{auto.status ?? 'Waiting for 09:20 selection'}</span>}
         <div style={{ textAlign: 'right' }}>

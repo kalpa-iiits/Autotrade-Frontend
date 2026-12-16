@@ -17,8 +17,8 @@ vi.mock('../accounts', async (importOriginal) => ({
 vi.mock('../summary', () => ({
   useSummary: () => ({
     strategies: { data: { strategies: [
-      { deployment_key: 'auto-ce', status: 'running', opening_option: { deployment_key: keys.tp100 } },
-      { deployment_key: 'auto-pe', status: 'running', opening_option: {} },
+      { deployment_key: 'auto-ce', status: 'running', opening_option: { deployment_key: keys.tp100, retired: true } },
+      { deployment_key: 'auto-pe', status: 'running', opening_option: { retired: true } },
       { deployment_key: 'auto-ce-tp50', status: 'running', opening_option: { deployment_key: keys.tp50 } },
       { deployment_key: 'auto-pe-tp50', status: 'stopped', opening_option: { deployment_key: keys.tp50, armed: true } },
       { deployment_key: keys.intraday, status: 'running' },
@@ -39,7 +39,7 @@ vi.mock('../strategies', async (importOriginal) => ({
   loadPerformance: async () => undefined,
 }))
 
-it('counts running option legs on their own catalog card and skips armed legs that are stopped', async () => {
+it('shows the remaining auto pair and excludes retired and stopped option legs from the running count', async () => {
   render(<MemoryRouter><Strategies /></MemoryRouter>)
 
   const card = async (name: string) => {
@@ -47,7 +47,11 @@ it('counts running option legs on their own catalog card and skips armed legs th
     return within(heading.closest('section')!)
   }
 
-  expect((await card('Opening Reference TP 100')).getByText('Running · 2')).toBeInTheDocument()
-  expect((await card('Opening Reference TP 50')).getByText('Running', { exact: true })).toBeInTheDocument()
+  const manual = await card('Opening Reference TP 100')
+  expect(manual.queryByText('NIFTY EMA 100 Crossover')).not.toBeInTheDocument()
+  expect(manual.queryByText(/^Running/)).not.toBeInTheDocument()
+  const auto = await card('Opening Reference TP 50')
+  expect(auto.getByText('NIFTY EMA 100 Crossover')).toBeInTheDocument()
+  expect(auto.getByText('Running', { exact: true })).toBeInTheDocument()
   expect((await card('Intraday Breakout')).getByText('Running', { exact: true })).toBeInTheDocument()
 })

@@ -145,6 +145,7 @@ export interface Instance {
     side: 'CE' | 'PE'
     deployment_key?: string
     armed: boolean
+    retired?: boolean
     selected_on: string | null
     lots?: number | null
     max_lots?: number
