@@ -46,7 +46,7 @@ it('shows the remaining auto pair and excludes retired and stopped option legs f
     return within(heading.closest('section')!)
   }
 
-  const auto = await card('NIFTY EMA 100 Crossover')
+  const auto = await card('NIFTY 09:22 Crossover Arm')
   expect(auto.getByText('Running', { exact: true })).toBeInTheDocument()
   expect(auto.getByText('Backtest · NIFTY CE + PE · 1s')).toBeInTheDocument()
   expect(auto.getByText('See strategy details')).toBeInTheDocument()

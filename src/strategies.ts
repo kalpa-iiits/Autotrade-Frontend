@@ -10,7 +10,7 @@ export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futur
 const OPENING_OPTION_PAIR_DEPLOYMENT = 'nifty-open-reference-futures-1pt-tp50'
 
 export function openingOptionPairName(key: string): string | undefined {
-  return key === OPENING_OPTION_PAIR_DEPLOYMENT ? 'NIFTY EMA 100 Crossover' : undefined
+  return key === OPENING_OPTION_PAIR_DEPLOYMENT ? 'NIFTY 09:22 Crossover Arm' : undefined
 }
 
 export function isOpeningReferenceDerivatives(key: string): boolean {
