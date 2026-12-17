@@ -22,7 +22,7 @@ vi.mock('../api/client', () => ({
   api: {
     GET: async () => ({ arrow: {
       credentials: ['app_id', 'app_secret', 'checksum_id', 'arrow_user_id'],
-      options: {}, daily_login: true,
+      options: {}, daily_login: true, postback_path: '/api/arrow/postback/1/private-test-url',
     } }),
     POST: post,
   },
@@ -36,6 +36,7 @@ describe('standalone Arrow account', () => {
     render(<MemoryRouter><Accounts /></MemoryRouter>)
     expect(await screen.findByRole('button', { name: /Arrow.*50 ms BBO/ })).toBeVisible()
     expect(screen.getByDisplayValue(window.location.origin + '/auth/arrow/callback')).toBeVisible()
+    expect(screen.getByDisplayValue(window.location.origin + '/api/arrow/postback/1/private-test-url')).toBeVisible()
     fireEvent.change(screen.getByLabelText('Arrow app ID'), { target: { value: 'app' } })
     fireEvent.change(screen.getByLabelText('Arrow app secret'), { target: { value: 'secret' } })
     fireEvent.change(screen.getByLabelText('Arrow checksum ID'), { target: { value: 'checksum' } })
