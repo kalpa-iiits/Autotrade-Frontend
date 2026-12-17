@@ -8,7 +8,7 @@ import { ErrorBox, Modal, Note, Pill, fmtDate, fmtMoney, fmtTime, useLoad, useNo
 import { minutesToIstMidnight } from '../market'
 import { loadStrategies } from '../strategies'
 
-const SECRET = /secret|^pin$|^password$/
+const SECRET = /secret|^pin$|^password$|^checksum_id$/
 
 const FIELD_LABELS: Record<string, string> = {
   client_id: 'App ID',
@@ -20,6 +20,10 @@ const FIELD_LABELS: Record<string, string> = {
   totp_secret: 'TOTP key',
   api_key: 'API key',
   api_secret: 'API secret',
+  app_id: 'Arrow app ID',
+  app_secret: 'Arrow app secret',
+  checksum_id: 'Arrow checksum ID',
+  arrow_user_id: 'Arrow user ID',
   product_type: 'Default product',
   product: 'Default product',
   starting_cash: 'Starting cash',
@@ -30,11 +34,12 @@ const label = (field: string) => FIELD_LABELS[field] ?? field
 const BROKER_SUB: Record<BrokerName, string> = {
   fyers: 'Live · API v3',
   zerodha: 'Live · Kite Connect',
+  arrow: 'Live · 50 ms BBO',
   paper: 'Virtual cash · no risk',
 }
 
 function initials(broker: string) {
-  return broker === 'fyers' ? 'FY' : broker === 'zerodha' ? 'ZE' : 'PT'
+  return broker === 'fyers' ? 'FY' : broker === 'zerodha' ? 'ZE' : broker === 'arrow' ? 'AR' : 'PT'
 }
 
 export default function Accounts() {
@@ -63,7 +68,7 @@ export default function Accounts() {
 
       <div className="card how">
         <b>How daily login works</b>
-        <span><span className="n">1</span>Fyers &amp; Zerodha tokens expire every day</span>
+        <span><span className="n">1</span>Live broker accounts need daily login</span>
         <span><span className="n">2</span>Log in before 09:15 with one click</span>
         <span><span className="n">3</span>Strategies on that account resume automatically</span>
       </div>
@@ -239,6 +244,12 @@ function AccountCard({
         </div>
       )}
       {conn?.stream_error && <ErrorBox error={conn.stream_error} />}
+      {a.broker === 'arrow' && conn?.arrow_depth && (
+        <p className="small muted">
+          50 ms BBO · {conn.arrow_depth.connected ? `${conn.arrow_depth.quotes_received.toLocaleString()} quotes received` : 'Waiting for an active market subscription'}
+        </p>
+      )}
+      {a.broker === 'arrow' && conn?.arrow_depth?.error && <ErrorBox error={conn.arrow_depth.error} />}
       {a.connection && !a.connection.ledger.healthy && (
         <ErrorBox error={`Trade ledger has ${a.connection.ledger.unsaved_orders} unsaved update(s); live strategies paused.`} />
       )}
@@ -432,7 +443,7 @@ function definedOnly(values: Record<string, unknown>) {
 }
 
 function AddAccount({ specs, onAdded }: { specs: BrokerSpecs; onAdded: (a: Account) => Promise<void> }) {
-  const brokers = (['fyers', 'zerodha', 'paper'] as BrokerName[]).filter((b) => specs[b])
+  const brokers = (['fyers', 'zerodha', 'arrow', 'paper'] as const).filter((b) => specs[b])
   const [broker, setBroker] = useState<BrokerName>(brokers[0] ?? 'paper')
   const [labelText, setLabelText] = useState('')
   const [credentials, setCredentials] = useState<Record<string, string>>({})
@@ -520,12 +531,13 @@ function AddAccount({ specs, onAdded }: { specs: BrokerSpecs; onAdded: (a: Accou
       </div>
       {spec.daily_login && (
         <label className="field">
-          Redirect URL — paste this into your {broker === 'fyers' ? 'Fyers app (myapi.fyers.in)' : 'Kite Connect app (developers.kite.trade)'} settings
+          Redirect URL for your {brokerTitle(broker)} developer app
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             <input className="mono" readOnly value={callback} onFocus={(e) => e.target.select()} />
             <button type="button" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
           </div>
           {broker === 'fyers' && <span className="field-note">It must match the server’s AUTOTRADE_FYERS_REDIRECT_URI.</span>}
+          {broker === 'arrow' && <span className="field-note">In Arrow Trading APIs, register this URL and the backend’s outbound static IP. Copy the checksum ID from your Arrow developer app.</span>}
         </label>
       )}
       <ErrorBox error={error} />

@@ -96,7 +96,7 @@ export function accountName(a: Pick<Account, 'id' | 'label' | 'broker'>): string
 }
 
 export function brokerTitle(broker: string): string {
-  return broker === 'fyers' ? 'Fyers' : broker === 'zerodha' ? 'Zerodha' : broker === 'paper' ? 'Paper' : broker
+  return broker === 'fyers' ? 'Fyers' : broker === 'zerodha' ? 'Zerodha' : broker === 'paper' ? 'Paper' : broker === 'arrow' ? 'Arrow' : broker
 }
 
 /** A broker account whose daily login is still missing today: its strategies can't run. */

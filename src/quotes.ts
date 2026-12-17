@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, unwrap } from './api/client'
 import { ReconnectingSocket, type SocketState } from './api/socket'
-import type { Candle, TickerMessage } from './api/types'
+import type { BestBidOffer, Candle, TickerMessage } from './api/types'
 import { useAuth } from './auth'
 import { istDay } from './components/ui'
 
@@ -12,6 +12,7 @@ export interface Quote {
   /** Recent ticks this session, oldest first (for sparklines). */
   history: number[]
   at: number
+  depth?: BestBidOffer | null
 }
 
 const HISTORY = 60
@@ -45,7 +46,7 @@ export function useQuotes(accountId: number, symbols: string[]) {
         setQuotes((q) => {
           const old = q[msg.symbol]
           const history = [...(old?.history ?? []), msg.ltp].slice(-HISTORY)
-          return { ...q, [msg.symbol]: { ltp: msg.ltp, prev: old?.ltp, history, at: Date.now() } }
+          return { ...q, [msg.symbol]: { ltp: msg.ltp, prev: old?.ltp, history, at: Date.now(), depth: msg.depth } }
         })
       } else if (msg.type === 'error') {
         setError(typeof msg.error === 'string' ? msg.error : JSON.stringify(msg.error))

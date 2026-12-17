@@ -14,6 +14,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCurrentAccount } from '../accounts'
 import { api, unwrap } from '../api/client'
 import type { Account, Candle } from '../api/types'
+import { ArrowBbo } from '../components/ArrowBbo'
 import { Sparkline } from '../components/charts'
 import { Icon } from '../components/icons'
 import { InstrumentInput } from '../components/InstrumentInput'
@@ -146,7 +147,8 @@ function AccountMarket({ account }: { account: Account }) {
           })}
         </Card>
 
-        <SymbolPanel account={account} symbol={selected} ltp={quotes[selected]?.ltp} day={stats[selected] ?? null} onRemove={watchlist.includes(selected) ? () => remove(selected) : undefined} />
+        <SymbolPanel account={account} symbol={selected} ltp={quotes[selected]?.ltp} day={stats[selected] ?? null} onRemove={watchlist.includes(selected) ? () => remove(selected) : undefined}
+          bbo={account.broker === 'arrow' && <ArrowBbo quote={quotes[selected]} streaming={streaming} />} />
       </div>
     </Page>
   )
@@ -158,7 +160,7 @@ const TFS: Tf[] = ['1m', '5m', '15m', '1h', '1D', '1W']
 const TF_MIN: Partial<Record<Tf, number>> = { '1m': 1, '5m': 5, '15m': 15, '1h': 60 }
 const TF_DAYS: Record<Tf, number> = { '1m': 3, '5m': 7, '15m': 15, '1h': 45, '1D': 365, '1W': 1000 }
 
-function SymbolPanel({ account, symbol, ltp, day, onRemove }: { account: Account; symbol: string; ltp: number | undefined; day: DayStats | null; onRemove?: () => void }) {
+function SymbolPanel({ account, symbol, ltp, day, onRemove, bbo }: { account: Account; symbol: string; ltp: number | undefined; day: DayStats | null; onRemove?: () => void; bbo?: React.ReactNode }) {
   const navigate = useNavigate()
   const { strategies } = useSummary()
   const [tf, setTf] = useState<Tf>('5m')
@@ -187,6 +189,7 @@ function SymbolPanel({ account, symbol, ltp, day, onRemove }: { account: Account
                 </span>
               )}
             </div>
+            {bbo}
           </div>
           <div className="row quote-actions">
             <button className="buy" style={{ minWidth: 72 }} onClick={() => navigate(`/orders?symbol=${encodeURIComponent(symbol)}&side=BUY`)}>Buy</button>
