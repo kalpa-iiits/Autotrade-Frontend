@@ -21,7 +21,8 @@ vi.mock('../strategies', () => ({ loadStrategies: async () => ({ strategies: [] 
 vi.mock('../api/client', () => ({
   api: {
     GET: async () => ({ arrow: {
-      credentials: ['app_id', 'app_secret', 'checksum_id', 'arrow_user_id'],
+      credentials: ['app_id', 'app_secret', 'checksum_id', 'arrow_user_id', 'arrow_password', 'totp_secret'],
+      optional_credentials: ['arrow_password', 'totp_secret'],
       options: {}, daily_login: true, postback_path: '/api/arrow/postback/1/private-test-url',
     } }),
     POST: post,
@@ -37,6 +38,10 @@ describe('standalone Arrow account', () => {
     expect(await screen.findByRole('button', { name: /Arrow.*50 ms BBO/ })).toBeVisible()
     expect(screen.getByDisplayValue(window.location.origin + '/auth/arrow/callback')).toBeVisible()
     expect(screen.getByDisplayValue(window.location.origin + '/api/arrow/postback/1/private-test-url')).toBeVisible()
+    const password = screen.getByLabelText(/Arrow login password/)
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).not.toBeRequired()
+    expect(screen.getByLabelText(/TOTP key/)).not.toBeRequired()
     fireEvent.change(screen.getByLabelText('Arrow app ID'), { target: { value: 'app' } })
     fireEvent.change(screen.getByLabelText('Arrow app secret'), { target: { value: 'secret' } })
     fireEvent.change(screen.getByLabelText('Arrow checksum ID'), { target: { value: 'checksum' } })
