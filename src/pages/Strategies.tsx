@@ -103,9 +103,9 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
   ).length
   const report = `/strategies/${s.key}`
   const description = pairName
-    ? 'Auto-selects a NIFTY call and put at 09:20 IST. Both legs trade long or short on EMA crossovers, with a 50-point trade target and a 100-point basket target.'
+    ? 'Auto-selects a NIFTY call and put at 09:20 IST. From 09:23 IST, each option is eligible for a buy when its premium trades above its own 09:22 candle high. Stop 5 premium points below that high. Target 50 premium points above the entry fill. Square off at 15:00 IST.'
     : s.description
-  const tags = pairName ? ['NIFTY Options', 'Long and short', 'Live ticks'] : s.tags
+  const tags = pairName ? ['NIFTY Options', 'Buy only', 'Live ticks'] : s.tags
   return (
     <section className="card library-card" onClick={() => navigate(report)}>
       <div className="library-info">
@@ -332,7 +332,7 @@ function InstanceCard({
       ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     const prompt = auto
-      ? `Arm ${auto.side} for 09:20 IST? With both legs armed, it can open real long or short positions (${size} per trade) on ${where}.`
+      ? `Arm ${auto.side} for 09:20 IST? With both legs armed, it can place buy orders on a 09:22 high breakout (${size} per trade) on ${where}.`
       : `Start ${inst.label} on ${inst.symbol}? It places real orders (${size} per trade) on ${where}.`
     if (!window.confirm(prompt)) return
     void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/start', path))))

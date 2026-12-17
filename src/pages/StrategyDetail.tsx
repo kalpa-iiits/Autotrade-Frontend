@@ -257,7 +257,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
     e.preventDefault()
     if (!pairName || !validOpeningQuantity || !strategies.data) return
     const quantities = OPTION_SIDES.map((side) => `${side} ${quantityValue(side) ? `${quantityValue(side)} units` : 'one exchange lot'}`)
-    if (!window.confirm(`Arm ${pairName} on ${account.label}? The pair is selected at 09:20 IST and can open real long or short positions. ${quantities.join(', ')} per trade.`)) return
+    if (!window.confirm(`Arm ${pairName} on ${account.label}? The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high. ${quantities.join(', ')} per trade.`)) return
     setBusy(true)
     setError(null)
     setNote(null)

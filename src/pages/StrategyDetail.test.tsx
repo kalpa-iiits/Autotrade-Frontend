@@ -36,7 +36,7 @@ vi.mock('../summary', () => ({
 }))
 
 describe('strategy deployment access', () => {
-  it.each(['fyers', 'arrow'])('shows the auto pair’s long and short rules on %s', async (broker) => {
+  it.each(['fyers', 'arrow'])('shows the auto pair’s buy-only breakout and stop rules on %s', async (broker) => {
     selectedBroker.name = broker
     const key = 'nifty-open-reference-futures-1pt-tp50'
     const catalog = {
@@ -44,12 +44,12 @@ describe('strategy deployment access', () => {
       default_timeframe: '1m', timeframes: ['1m'], default_symbol: 'NSE:NIFTY50-INDEX',
       max_order_qty: 1_800, max_position: 1_800,
       opening_option_details: {
-        description: 'Either leg can go long or short.', tags: ['NIFTY Options'],
+        description: 'Buy each option on its own 09:22 high breakout.', tags: ['NIFTY Options', 'Long only'],
         rules: [
-          { kind: 'entry_long', title: 'Long entry', conditions: ['Two closes above the EMA.'] },
-          { kind: 'entry_short', title: 'Short entry', conditions: ['Two closes below the EMA.'] },
+          { kind: 'entry_long', title: '09:22 high breakout', conditions: ['Buy on a trade tick strictly above the 09:22 high.'] },
+          { kind: 'exit', title: 'Stop, target and square-off', conditions: ['Exit when the option premium reaches or falls below its reference high minus 5 points.'] },
         ],
-        params: [{ name: 'ema_length', title: 'EMA length', value: 100, default: 100, description: null }],
+        params: [{ name: 'stop_offset', title: 'Points below the reference high', value: 5, default: 5, description: null }],
       },
     } as CatalogStrategy
     const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
@@ -58,7 +58,7 @@ describe('strategy deployment access', () => {
         <Routes><Route path="/strategies/:key" element={<StrategyDetail />} /></Routes>
       </MemoryRouter>)
 
-      expect(await screen.findByText('Either leg can go long or short.')).toBeInTheDocument()
+      expect(await screen.findByText('Buy each option on its own 09:22 high breakout.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Arm Auto CE + PE' })).toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Backtest data' })).toBeInTheDocument()
       expect(await screen.findByText('09:22 NIFTY 50 spot · Buy only')).toBeInTheDocument()
@@ -70,9 +70,9 @@ describe('strategy deployment access', () => {
         '/strategies/nifty-0922-range-breakout-options?start=2026-01-01&end=2026-12-11&tf=1m#performance',
       )
       expect(screen.getByText('Trigger conditions')).toBeInTheDocument()
-      expect(screen.getByText('Long entry')).toBeInTheDocument()
-      expect(screen.getByText('Short entry')).toBeInTheDocument()
-      expect(screen.getByText('EMA length')).toBeInTheDocument()
+      expect(screen.getByText('09:22 high breakout')).toBeInTheDocument()
+      expect(screen.getByText('Exit when the option premium reaches or falls below its reference high minus 5 points.')).toBeInTheDocument()
+      expect(screen.getByText('Points below the reference high')).toBeInTheDocument()
       expect(screen.queryByText('Buy one manual contract.')).not.toBeInTheDocument()
     } finally {
       get.mockRestore()

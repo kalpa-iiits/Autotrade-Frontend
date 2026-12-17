@@ -48,6 +48,9 @@ it('shows the remaining auto pair and excludes retired and stopped option legs f
 
   const auto = await card('NIFTY 09:22 Crossover Arm')
   expect(auto.getByText('Running', { exact: true })).toBeInTheDocument()
+  expect(auto.getByText('Buy only', { exact: true })).toBeInTheDocument()
+  expect(auto.getByText(/trades above its own 09:22 candle high\. Stop 5 premium points below that high/)).toBeInTheDocument()
+  expect(auto.queryByText(/EMA crossovers|Long and short|basket target/i)).not.toBeInTheDocument()
   expect(auto.getByText('Backtest · NIFTY CE + PE · 1s')).toBeInTheDocument()
   expect(auto.getByText('See strategy details')).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: /^Opening Reference TP/ })).not.toBeInTheDocument()
