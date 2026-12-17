@@ -336,8 +336,8 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
             <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
         </form>}
-        {pairName && account.broker !== 'fyers' && <p className="small muted">Choose a FYERS account to arm the auto pair.</p>}
-        {pairName && account.broker === 'fyers' && (
+        {pairName && account.broker !== 'fyers' && account.broker !== 'arrow' && <p className="small muted">Choose a FYERS or Arrow account to arm the auto pair.</p>}
+        {pairName && (account.broker === 'fyers' || account.broker === 'arrow') && (
           <form className="stack tight" onSubmit={armPair}>
             <div className="row" style={{ gap: 16 }}>
               {OPTION_SIDES.map((side) => (

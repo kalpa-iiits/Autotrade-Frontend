@@ -12,6 +12,8 @@ import StrategyDetail, {
   deploymentPanelMode,
 } from './StrategyDetail'
 
+const selectedBroker = vi.hoisted(() => ({ name: 'fyers' }))
+
 const paper = { broker: 'paper' } as Account
 const live = { broker: 'zerodha', label: 'Main Zerodha' } as Account
 
@@ -22,7 +24,7 @@ vi.mock(import('../strategies'), async (importOriginal) => ({
 
 vi.mock(import('../accounts'), async (importOriginal) => ({
   ...await importOriginal(),
-  useCurrentAccount: () => ({ id: 1, broker: 'fyers', label: 'Test FYERS' }) as Account,
+  useCurrentAccount: () => ({ id: 1, broker: selectedBroker.name, label: 'Test broker' }) as Account,
 }))
 
 vi.mock('../summary', () => ({
@@ -30,7 +32,8 @@ vi.mock('../summary', () => ({
 }))
 
 describe('strategy deployment access', () => {
-  it('restores the detail sections and uses the auto pair’s long and short rules', async () => {
+  it.each(['fyers', 'arrow'])('shows the auto pair’s long and short rules on %s', async (broker) => {
+    selectedBroker.name = broker
     const key = 'nifty-open-reference-futures-1pt-tp50'
     const catalog = {
       key, label: 'Opening Reference · Long Only', description: 'Buy one manual contract.',
