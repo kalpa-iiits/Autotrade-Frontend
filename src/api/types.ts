@@ -10,7 +10,7 @@ export type Side = Schemas['Side']
 export type OrderType = Schemas['OrderType']
 export type Product = Schemas['Product']
 
-export type BrokerName = 'paper' | 'fyers' | 'zerodha'
+export type BrokerName = Schemas['AccountCreate']['broker']
 
 /** What each broker needs (GET /api/accounts/brokers), for the "add account" form. */
 export interface BrokerSpec {
@@ -34,6 +34,7 @@ export interface Connection {
     ticks_received?: number
     last_tick_at?: string | null
     stream_error?: string | null
+    arrow_depth?: { connected: boolean; interval_ms: number; quotes_received: number; error: string | null }
   }
   ledger: { healthy: boolean; unsaved_orders: number; last_error: string | null }
   websockets: { orders: number; tickers: number }
@@ -390,7 +391,15 @@ export type OrdersMessage =
   | { type: 'strategy_opening_reference'; account_id: number; instance_id: number }
   | { type: 'ack' | 'error' | 'pong'; action?: string; request_id?: string; [key: string]: unknown }
 
+export interface BestBidOffer {
+  bid: number
+  ask: number
+  bid_quantity: number | null
+  ask_quantity: number | null
+  age_ms: number
+}
+
 export type TickerMessage =
   | { type: 'welcome'; account_id: number; broker: string }
-  | { type: 'tick'; account_id: number; symbol: string; ltp: number }
+  | { type: 'tick'; account_id: number; symbol: string; ltp: number; depth?: BestBidOffer | null }
   | { type: 'ack' | 'error' | 'pong'; action?: string; request_id?: string; [key: string]: unknown }

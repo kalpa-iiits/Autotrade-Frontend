@@ -335,6 +335,7 @@ th:last-child, td:last-child { padding-right: 18px; }
 .broker-logo.paper { background: rgb(251 191 36 / 0.14); color: var(--paper); }
 .broker-logo.fyers { background: rgb(124 147 255 / 0.14); color: var(--action); }
 .broker-logo.zerodha { background: rgb(251 146 60 / 0.14); color: #fb923c; }
+.broker-logo.arrow { background: rgb(45 212 191 / 0.14); color: #2dd4bf; }
 .account-card.current { border-color: rgb(124 147 255 / 0.6); box-shadow: 0 0 0 1px rgb(124 147 255 / 0.25); }
 .account-card.attention { border-color: rgb(251 191 36 / 0.45); }
 .how { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; font-size: 13px; }

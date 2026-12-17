@@ -3,7 +3,9 @@ import { useSearchParams } from 'react-router-dom'
 import { accountName, useCurrentAccount } from '../accounts'
 import { api, errorMessage, unwrap } from '../api/client'
 import type { Account, HistoryOrder, Order, OrderType, Product, Side } from '../api/types'
+import { ArrowBbo } from '../components/ArrowBbo'
 import { Icon } from '../components/icons'
+import { InstrumentInput } from '../components/InstrumentInput'
 import { Page } from '../components/Page'
 import { BrokerPills, MarketPill } from '../components/StatusPills'
 import {
@@ -239,11 +241,12 @@ const TYPES: { value: OrderType; label: string }[] = [
 
 function PlaceOrder({ account, available, onPlaced }: { account: Account; available: number | null; onPlaced: (o: Order) => void }) {
   const [params, setParams] = useSearchParams()
+  const arrow = account.broker === 'arrow'
   // Kite symbols have no "-EQ" suffix.
   const [symbol, setSymbol] = useState(params.get('symbol') ?? (account.broker === 'zerodha' ? 'NSE:SBIN' : 'NSE:SBIN-EQ'))
   const [side, setSide] = useState<Side>(params.get('side') === 'SELL' ? 'SELL' : 'BUY')
   const [product, setProduct] = useState<Product>('INTRADAY')
-  const [orderType, setOrderType] = useState<OrderType>('MARKET')
+  const [orderType, setOrderType] = useState<OrderType>(arrow ? 'LIMIT' : 'MARKET')
   const [quantity, setQuantity] = useState(1)
   const [price, setPrice] = useState('')
   const [trigger, setTrigger] = useState('')
@@ -251,6 +254,7 @@ function PlaceOrder({ account, available, onPlaced }: { account: Account; availa
   const [result, setResult] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const qtyRef = useRef<HTMLInputElement>(null)
+  const lastArrowOrder = useRef<{ payload: string; id: string } | null>(null)
 
   // Prefilled from the Market page (?symbol=&side=): use once, then clean the URL.
   useEffect(() => {
@@ -274,7 +278,7 @@ function PlaceOrder({ account, available, onPlaced }: { account: Account; availa
 
   const sym = symbol.trim().toUpperCase()
   const watched = useDebounced(sym, 500)
-  const { quotes } = useQuotes(account.id, watched.includes(':') ? [watched] : [])
+  const { quotes, state } = useQuotes(account.id, watched.includes(':') ? [watched] : [])
   const day = useLoad(() => (watched.includes(':') ? loadDayStats(account.id, watched) : Promise.resolve(null)), [watched])
   const ltp = quotes[sym]?.ltp
   const change = ltp !== undefined && day.data?.prevClose ? ((ltp - day.data.prevClose) / day.data.prevClose) * 100 : null
@@ -283,7 +287,8 @@ function PlaceOrder({ account, available, onPlaced }: { account: Account; availa
   const needsTrigger = orderType === 'SL' || orderType === 'SL-M'
   const refPrice = needsPrice ? Number(price) || 0 : needsTrigger ? Number(trigger) || ltp || 0 : ltp ?? 0
   const estimate = refPrice * quantity
-  const typeLabel = TYPES.find((t) => t.value === orderType)!.label
+  const types = arrow ? TYPES.map((type) => type.value === 'MARKET' ? { ...type, label: 'Market-style' } : type) : TYPES
+  const typeLabel = types.find((t) => t.value === orderType)!.label
   const productLabel = product === 'INTRADAY' ? 'Intraday' : 'Delivery'
   const summary = `${side === 'BUY' ? 'Buy' : 'Sell'} ${fmtQty(quantity)} ${shortSymbol(sym).replace(/-EQ$/, '')} · ${typeLabel} · ${productLabel}`
 
@@ -291,25 +296,33 @@ function PlaceOrder({ account, available, onPlaced }: { account: Account; availa
     e.preventDefault()
     const at = [needsTrigger && `trigger ${trigger}`, needsPrice && `limit ${price}`].filter(Boolean).join(', ')
     const real = account.broker === 'paper' ? '' : '\n\nThis is a REAL order.'
-    if (!window.confirm(`${summary}${at ? ` (${at})` : ''} on ${accountName(account)}?${real}`)) return
+    const marketStyle = arrow && orderType === 'MARKET' ? '\n\nArrow sends a price-band limit order. It may remain open.' : ''
+    if (!window.confirm(`${summary}${at ? ` (${at})` : ''} on ${accountName(account)}?${marketStyle}${real}`)) return
     setBusy(true)
     setError(null)
     setResult(null)
     try {
+      const body = {
+        symbol: sym, side, quantity, order_type: orderType, product,
+        limit_price: needsPrice ? Number(price) : null,
+        trigger_price: needsTrigger ? Number(trigger) : null,
+      }
+      if (arrow) {
+        const payload = JSON.stringify(body)
+        if (lastArrowOrder.current?.payload !== payload) {
+          lastArrowOrder.current = { payload, id: crypto.randomUUID().replaceAll('-', '').slice(0, 16) }
+        }
+      }
       const order = await unwrap(
         api.POST('/api/accounts/{account_id}/orders', {
           params: { path: { account_id: account.id } },
           body: {
-            symbol: sym,
-            side,
-            quantity,
-            order_type: orderType,
-            product,
-            limit_price: needsPrice ? Number(price) : null,
-            trigger_price: needsTrigger ? Number(trigger) : null,
+            ...body,
+            client_order_id: arrow ? lastArrowOrder.current?.id : undefined,
           },
         }),
       )
+      lastArrowOrder.current = null
       onPlaced(order)
       setResult(order.status === 'REJECTED' ? `Rejected: ${order.reason ?? 'no reason given'}` : `Order ${order.status.toLowerCase()}${order.filled_price ? ` @ ${fmtNum(order.filled_price)}` : ''}.`)
     } catch (err) {
@@ -334,12 +347,15 @@ function PlaceOrder({ account, available, onPlaced }: { account: Account; availa
       <label className="field">
         Instrument
         <div className="input-wrap plain">
-          <input className="mono" value={symbol} onChange={(e) => setSymbol(e.target.value)} required style={{ paddingRight: 130 }} />
+          {arrow
+            ? <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol} onPick={setSymbol} listId="arrow-order-symbol" placeholder="Search by symbol or contract" includeOptions includeFutures />
+            : <input className="mono" value={symbol} onChange={(e) => setSymbol(e.target.value)} required style={{ paddingRight: 130 }} />}
           <span className="suffix mono small">
             {ltp !== undefined ? fmtNum(ltp) : ''} {change !== null && <span className={change >= 0 ? 'pos' : 'neg'}>{fmtPct(change)}</span>}
           </span>
         </div>
       </label>
+      {arrow && <ArrowBbo quote={quotes[sym]} streaming={state === 'open'} />}
       {day.data && (
         <div className="between tiny muted mono" style={{ marginTop: -6 }}>
           <span>Prev close {fmtNum(day.data.prevClose)}</span>
@@ -361,7 +377,7 @@ function PlaceOrder({ account, available, onPlaced }: { account: Account; availa
 
       <div className="field">
         <span className="small muted">Order type</span>
-        <Seg label="Order type" fill value={orderType} onChange={setOrderType} options={TYPES} />
+        <Seg label="Order type" fill value={orderType} onChange={setOrderType} options={types} />
       </div>
 
       <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
@@ -390,7 +406,7 @@ function PlaceOrder({ account, available, onPlaced }: { account: Account; availa
           )}
         </div>
       )}
-      {orderType === 'MARKET' && <div className="field-note" style={{ marginTop: -6 }}>At market price</div>}
+      {orderType === 'MARKET' && <div className="field-note" style={{ marginTop: -6 }}>{arrow ? 'Arrow uses a price-band limit. The order may remain open.' : 'At market price'}</div>}
 
       <dl className="kv inset">
         <dt>Est. value</dt>

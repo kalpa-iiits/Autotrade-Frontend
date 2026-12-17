@@ -839,7 +839,7 @@ export interface components {
              * Broker
              * @enum {string}
              */
-            broker: "paper" | "fyers" | "zerodha";
+            broker: "paper" | "fyers" | "zerodha" | "arrow";
             /** Label */
             label: string;
             /** Credentials */

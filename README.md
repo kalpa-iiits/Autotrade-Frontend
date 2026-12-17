@@ -34,7 +34,7 @@ AUTOTRADE_FRONTEND_URL=http://localhost:5173/accounts
 ```
 
 (without it the backend shows its own "login successful" page after the broker redirect). Register
-the backend's callback (`http://<backend>/auth/fyers/callback` or `/auth/zerodha/callback`) as
+the callback displayed in Accounts (`/auth/fyers/callback`, `/auth/zerodha/callback`, or `/auth/arrow/callback`) as
 the redirect URL on each Fyers / Kite app; the same URL works for every account.
 
 ## Build
