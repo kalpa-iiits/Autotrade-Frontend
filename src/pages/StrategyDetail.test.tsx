@@ -27,6 +27,10 @@ vi.mock(import('../accounts'), async (importOriginal) => ({
   useCurrentAccount: () => ({ id: 1, broker: selectedBroker.name, label: 'Test broker' }) as Account,
 }))
 
+vi.mock(import('../components/TesterChart'), () => ({
+  TesterChart: ({ trades }) => <div role="img" aria-label={`Performance chart for ${trades.length} trades`} />,
+}))
+
 vi.mock('../summary', () => ({
   useSummary: () => ({ strategies: { data: { strategies: [] } }, reload: vi.fn() }),
 }))
@@ -57,6 +61,14 @@ describe('strategy deployment access', () => {
       expect(await screen.findByText('Either leg can go long or short.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Arm Auto CE + PE' })).toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Backtest data' })).toBeInTheDocument()
+      expect(await screen.findByText('09:22 NIFTY 50 spot · Buy only')).toBeInTheDocument()
+      expect(screen.getByText('+5,067.70 pts')).toBeInTheDocument()
+      expect(screen.getByText('290.70 pts')).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'Performance chart for 1517 trades' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Open NIFTY Strategy Tester' })).toHaveAttribute(
+        'href',
+        '/strategies/nifty-0922-range-breakout-options?start=2026-01-01&end=2026-12-11&tf=1m#performance',
+      )
       expect(screen.getByText('Trigger conditions')).toBeInTheDocument()
       expect(screen.getByText('Long entry')).toBeInTheDocument()
       expect(screen.getByText('Short entry')).toBeInTheDocument()

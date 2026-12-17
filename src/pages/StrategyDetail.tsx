@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { brokerTitle, useCurrentAccount } from '../accounts'
 import { api, errorMessage, unwrap } from '../api/client'
@@ -11,6 +11,8 @@ import { useSummary } from '../summary'
 import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
+
+const NiftySpotBacktest = lazy(() => import('./NiftySpotBacktest'))
 
 const RULE_LOOK: Record<RuleKind, { icon: IconName; color: string }> = {
   entry_long: { icon: 'market', color: 'var(--profit)' },
@@ -51,13 +53,9 @@ export default function StrategyDetail() {
           {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
           {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${pairName ? 'auto' : 'manual'}`} s={s} account={account} pairName={pairName} />}
           {pairName && (
-            <section className="card tester" id="performance">
-              <header className="tester-head">
-                <h2>Backtest data</h2>
-                <span className="small muted">NIFTY call and put basket</span>
-              </header>
-              <p className="tester-loading small muted">This replay requires historical one-second OHLC and one-minute EMA warm-up data for both option contracts.</p>
-            </section>
+            <Suspense fallback={<Card title="Backtest data">Loading the NIFTY spot replay…</Card>}>
+              <NiftySpotBacktest />
+            </Suspense>
           )}
           {!pairName && account && <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} />}
           {!account && <NeedAccount />}

@@ -9,6 +9,9 @@ export interface TesterSeries {
   drawdowns: boolean
 }
 
+type ChartTrade = Pick<BacktestTrade, 'number' | 'direction' | 'exit_at' | 'pnl' | 'cum_pnl'>
+  & Partial<Pick<BacktestTrade, 'run_up' | 'drawdown'>>
+
 const AXIS_W = 96
 const STRIP_H = 5
 const X_LABELS_H = 22
@@ -37,13 +40,17 @@ export function TesterChart({
   end,
   show,
   height = 380,
+  formatPnl = (value, sign) => fmtMoney(value, { sign }),
+  pnlLabel = 'Net P&L',
 }: {
-  trades: BacktestTrade[]
+  trades: ChartTrade[]
   buyHold: { t: string; pnl: number }[]
   start: string
   end: string
   show: TesterSeries
   height?: number
+  formatPnl?: (value: number, sign?: boolean) => string
+  pnlLabel?: string
 }) {
   const id = useId().replace(/:/g, '')
   const box = useRef<HTMLDivElement>(null)
@@ -82,7 +89,7 @@ export function TesterChart({
 
     const vals = [0]
     if (show.pnl || show.drawdowns) vals.push(...trades.map((t) => t.cum_pnl))
-    if (show.excursions) vals.push(...trades.map((t) => t.run_up), ...trades.map((t) => -t.drawdown))
+    if (show.excursions) vals.push(...trades.map((t) => t.run_up ?? 0), ...trades.map((t) => -(t.drawdown ?? 0)))
     if (show.buyHold) vals.push(...bh.map((p) => p.v))
     let lo = Math.min(...vals)
     let hi = Math.max(...vals)
@@ -143,12 +150,16 @@ export function TesterChart({
           </g>
         ))}
 
-        {show.excursions && trades.map((t, i) => (
-          <g key={i}>
-            {t.run_up > 0 && <rect x={xs[i] - barW / 2} y={y(t.run_up)} width={barW} height={Math.max(1, y0 - y(t.run_up))} fill="var(--profit)" opacity={0.5} />}
-            {t.drawdown > 0 && <rect x={xs[i] - barW / 2} y={y0} width={barW} height={Math.max(1, y(-t.drawdown) - y0)} fill="var(--loss)" opacity={0.5} />}
-          </g>
-        ))}
+        {show.excursions && trades.map((trade, i) => {
+          const runUp = trade.run_up ?? 0
+          const drawdown = trade.drawdown ?? 0
+          return (
+            <g key={i}>
+              {runUp > 0 && <rect x={xs[i] - barW / 2} y={y(runUp)} width={barW} height={Math.max(1, y0 - y(runUp))} fill="var(--profit)" opacity={0.5} />}
+              {drawdown > 0 && <rect x={xs[i] - barW / 2} y={y0} width={barW} height={Math.max(1, y(-drawdown) - y0)} fill="var(--loss)" opacity={0.5} />}
+            </g>
+          )
+        })}
 
         {show.drawdowns && n > 0 && <path d={ddArea} fill="var(--loss)" opacity={0.16} />}
 
@@ -194,10 +205,10 @@ export function TesterChart({
             <span className="muted">{fmtTime(h.exit_at)}</span>
           </div>
           <dl>
-            <dt>Net P&amp;L</dt><dd className={h.pnl >= 0 ? 'pos' : 'neg'}>{fmtMoney(h.pnl, { sign: true })}</dd>
-            <dt>Cumulative</dt><dd className={h.cum_pnl >= 0 ? 'pos' : 'neg'}>{fmtMoney(h.cum_pnl, { sign: true })}</dd>
-            <dt>Run-up</dt><dd>{fmtMoney(h.run_up)}</dd>
-            <dt>Drawdown</dt><dd>{h.drawdown ? `−${fmtMoney(h.drawdown)}` : fmtMoney(0)}</dd>
+            <dt>{pnlLabel}</dt><dd className={h.pnl >= 0 ? 'pos' : 'neg'}>{formatPnl(h.pnl, true)}</dd>
+            <dt>Cumulative</dt><dd className={h.cum_pnl >= 0 ? 'pos' : 'neg'}>{formatPnl(h.cum_pnl, true)}</dd>
+            {h.run_up !== undefined && <><dt>Run-up</dt><dd>{formatPnl(h.run_up)}</dd></>}
+            {h.drawdown !== undefined && <><dt>Drawdown</dt><dd>{formatPnl(-h.drawdown)}</dd></>}
           </dl>
         </div>
       )}
