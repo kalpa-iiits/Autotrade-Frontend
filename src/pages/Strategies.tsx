@@ -103,7 +103,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
   ).length
   const report = `/strategies/${s.key}`
   const description = pairName
-    ? 'Auto-selects a NIFTY call and put at 09:20 IST. From 09:23 IST, each option is eligible for a buy when its premium trades above its own 09:22 candle high. Stop 5 premium points below that high. Target 50 premium points above the entry fill. Square off at 15:00 IST.'
+    ? 'Auto-selects a NIFTY call and put at 09:20 IST. From 09:23 IST, buy each option on a break above its own 09:22 candle high. Initial stop 5 premium points below that high. From the entry fill, lock +50 at +80, lock +100 at +150, and target +440. Square off at 15:00 IST.'
     : s.description
   const tags = pairName ? ['NIFTY Options', 'Buy only', 'Live ticks'] : s.tags
   return (
