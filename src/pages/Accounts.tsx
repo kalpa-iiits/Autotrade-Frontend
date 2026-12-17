@@ -8,7 +8,7 @@ import { ErrorBox, Modal, Note, Pill, fmtDate, fmtMoney, fmtTime, useLoad, useNo
 import { minutesToIstMidnight } from '../market'
 import { loadStrategies } from '../strategies'
 
-const SECRET = /secret|^pin$|^password$|^checksum_id$/
+const SECRET = /secret|^pin$|(?:^|_)password$|^checksum_id$/
 
 const FIELD_LABELS: Record<string, string> = {
   client_id: 'App ID',
@@ -24,6 +24,7 @@ const FIELD_LABELS: Record<string, string> = {
   app_secret: 'Arrow app secret',
   checksum_id: 'Arrow checksum ID',
   arrow_user_id: 'Arrow user ID',
+  arrow_password: 'Arrow login password',
   product_type: 'Default product',
   product: 'Default product',
   starting_cash: 'Starting cash',
