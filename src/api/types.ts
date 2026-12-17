@@ -19,6 +19,8 @@ export interface BrokerSpec {
   optional_credentials?: string[]
   options: Record<string, { type?: string; enum?: string[]; default?: unknown; description?: string; title?: string }>
   daily_login: boolean
+  /** Account owner’s private callback for Arrow order notifications. */
+  postback_path?: string
 }
 export type BrokerSpecs = Record<BrokerName, BrokerSpec>
 

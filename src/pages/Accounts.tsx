@@ -450,7 +450,7 @@ function AddAccount({ specs, onAdded }: { specs: BrokerSpecs; onAdded: (a: Accou
   const [options, setOptions] = useState<Record<string, unknown>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState('')
   const spec = specs[broker]
 
   function pick(b: BrokerName) {
@@ -488,11 +488,12 @@ function AddAccount({ specs, onAdded }: { specs: BrokerSpecs; onAdded: (a: Accou
   }
 
   const callback = `${location.origin}/auth/${broker}/callback`
-  async function copy() {
+  const postback = spec.postback_path ? `${location.origin}${spec.postback_path}` : ''
+  async function copy(url: string) {
     try {
-      await navigator.clipboard.writeText(callback)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
+      await navigator.clipboard.writeText(url)
+      setCopied(url)
+      window.setTimeout(() => setCopied((last) => last === url ? '' : last), 1500)
     } catch {
       /* select it by hand */
     }
@@ -534,10 +535,20 @@ function AddAccount({ specs, onAdded }: { specs: BrokerSpecs; onAdded: (a: Accou
           Redirect URL for your {brokerTitle(broker)} developer app
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             <input className="mono" readOnly value={callback} onFocus={(e) => e.target.select()} />
-            <button type="button" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
+            <button type="button" onClick={() => void copy(callback)}>{copied === callback ? 'Copied' : 'Copy'}</button>
           </div>
           {broker === 'fyers' && <span className="field-note">It must match the server’s AUTOTRADE_FYERS_REDIRECT_URI.</span>}
-          {broker === 'arrow' && <span className="field-note">In Arrow Trading APIs, register this URL and the backend’s outbound static IP. Copy the checksum ID from your Arrow developer app.</span>}
+          {broker === 'arrow' && <span className="field-note">Register this URL and the backend’s outbound static IP in Arrow Trading APIs.</span>}
+        </label>
+      )}
+      {broker === 'arrow' && postback && (
+        <label className="field">
+          Arrow Postback URL
+          <div className="row" style={{ flexWrap: 'nowrap' }}>
+            <input className="mono" readOnly value={postback} onFocus={(e) => e.target.select()} />
+            <button type="button" onClick={() => void copy(postback)}>{copied === postback ? 'Copied' : 'Copy'}</button>
+          </div>
+          <span className="field-note">Copy this private URL into Arrow’s Postback URL field.</span>
         </label>
       )}
       <ErrorBox error={error} />
