@@ -50,7 +50,7 @@ it('shows the remaining auto pair and excludes retired and stopped option legs f
   expect(auto.getByText('Running', { exact: true })).toBeInTheDocument()
   expect(auto.getByText('Buy only', { exact: true })).toBeInTheDocument()
   expect(auto.getByText(/After a stop, re-enter on a fresh break above the high once the option trades strictly inside its range/)).toBeInTheDocument()
-  expect(auto.getByText(/Initial stop 5 premium points below that high\. From the entry fill, lock \+50 at \+80, lock \+100 at \+150, and target \+440/)).toBeInTheDocument()
+  expect(auto.getByText(/Initial stop 5 premium points below that high\. From the entry fill, lock \+50 at \+75, lock \+100 at \+140, and target \+200/)).toBeInTheDocument()
   expect(auto.queryByText(/EMA crossovers|Long and short|basket target/i)).not.toBeInTheDocument()
   expect(auto.getByText('Backtest · NIFTY CE + PE · 1s')).toBeInTheDocument()
   expect(auto.getByText('See strategy details')).toBeInTheDocument()
