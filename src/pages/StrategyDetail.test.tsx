@@ -49,9 +49,9 @@ describe('strategy deployment access', () => {
           { kind: 'entry_long', title: '09:22 high breakout', conditions: ['Buy on a trade tick strictly above the 09:22 high.'] },
           { kind: 'exit', title: 'Stop, target and square-off', conditions: [
             'The initial stop is 5 premium points below the 09:22 candle high.',
-            'At +80 premium points from the actual entry fill, raise the stop to entry +50.',
-            'At +150 premium points from the actual entry fill, raise the stop to entry +100.',
-            'Take profit at +440 premium points from the actual entry fill.',
+            'At +75 premium points from the actual entry fill, raise the stop to entry +50.',
+            'At +140 premium points from the actual entry fill, raise the stop to entry +100.',
+            'Take profit at +200 premium points from the actual entry fill.',
           ] },
         ],
         params: [{ name: 'stop_offset', title: 'Initial stop below 09:22 high (points)', value: 5, default: 5, description: null }],
@@ -79,7 +79,7 @@ describe('strategy deployment access', () => {
       expect(screen.getByText('Initial stop below 09:22 high (points)')).toBeInTheDocument()
       expect(screen.getByText(/raise the stop to entry \+50/)).toBeInTheDocument()
       expect(screen.getByText(/raise the stop to entry \+100/)).toBeInTheDocument()
-      expect(screen.getByText(/Take profit at \+440/)).toBeInTheDocument()
+      expect(screen.getByText(/Take profit at \+200/)).toBeInTheDocument()
       expect(screen.queryByText('Buy one manual contract.')).not.toBeInTheDocument()
     } finally {
       get.mockRestore()
