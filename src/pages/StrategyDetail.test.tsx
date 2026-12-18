@@ -46,7 +46,10 @@ describe('strategy deployment access', () => {
       opening_option_details: {
         description: 'Buy each option on its own 09:22 high breakout.', tags: ['NIFTY Options', 'Long only'],
         rules: [
-          { kind: 'entry_long', title: '09:22 high breakout', conditions: ['Buy on a trade tick strictly above the 09:22 high.'] },
+          { kind: 'entry_long', title: '09:22 high breakout', conditions: [
+            'Buy on a trade tick strictly above the 09:22 high.',
+            'Price the order using this option’s own fresh streaming quote.',
+          ] },
           { kind: 'exit', title: 'Stop, target and square-off', conditions: [
             'The initial stop is 5 premium points below the 09:22 candle high.',
             'At +75 premium points from the actual entry fill, raise the stop to entry +50.',
@@ -76,6 +79,7 @@ describe('strategy deployment access', () => {
       )
       expect(screen.getByText('Trigger conditions')).toBeInTheDocument()
       expect(screen.getByText('09:22 high breakout')).toBeInTheDocument()
+      expect(screen.getByText(`Price the order using this option’s own fresh ${broker === 'arrow' ? 'Arrow' : 'FYERS'} quote.`)).toBeInTheDocument()
       expect(screen.getByText('Initial stop below 09:22 high (points)')).toBeInTheDocument()
       expect(screen.getByText(/raise the stop to entry \+50/)).toBeInTheDocument()
       expect(screen.getByText(/raise the stop to entry \+100/)).toBeInTheDocument()

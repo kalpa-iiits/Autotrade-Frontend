@@ -29,7 +29,16 @@ export default function StrategyDetail() {
   const item = useLoad(() => unwrap<CatalogStrategy>(api.GET('/api/strategies/catalog/{key}', { params: { path: { key } } })), [key])
   const pairName = params.get('mode') === 'manual' ? undefined : openingOptionPairName(key)
   const autoDetails = pairName ? item.data?.opening_option_details : undefined
-  const s = item.data && autoDetails ? { ...item.data, ...autoDetails } : item.data
+  const quoteBroker = account?.broker === 'arrow' ? 'Arrow' : account?.broker === 'fyers' ? 'FYERS' : null
+  const s = item.data && autoDetails ? {
+    ...item.data,
+    ...autoDetails,
+    rules: quoteBroker ? autoDetails.rules.map((rule) => ({
+      ...rule,
+      conditions: rule.conditions.map((condition) =>
+        condition.replace(/fresh (?:FYERS|streaming) quote/, `fresh ${quoteBroker} quote`)),
+    })) : autoDetails.rules,
+  } : item.data
   const deploymentMode = s ? deploymentPanelMode(s, account) : 'none'
   const showDetails = !pairName || !!autoDetails
 
