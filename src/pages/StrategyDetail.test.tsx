@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -87,6 +87,50 @@ describe('strategy deployment access', () => {
       expect(screen.queryByText('Buy one manual contract.')).not.toBeInTheDocument()
     } finally {
       get.mockRestore()
+    }
+  })
+
+  it('arms the market-open breakout on the selected option candle timeframe', async () => {
+    selectedBroker.name = 'arrow'
+    const key = 'previous-body-breakout'
+    const catalog: CatalogStrategy = {
+      key, strategy: key, label: 'Previous Body Breakout', description: 'Trade a selected instrument.',
+      tags: [], rules: [], params: [],
+      default_timeframe: '1m', default_symbol: null,
+      timeframes: ['1m', '3m', '5m', '10m', '15m', '30m', '60m'],
+      quantity: 65, max_order_qty: 3600, max_position: 1800, max_orders_per_day: 100,
+      backtest_initial_capital: null, backtest_note: null, backtest_only: false,
+      paper_only: false, capital_sizing: false, backtest_fixed_quantity: null,
+      backtest_commission_per_unit: 0,
+      opening_option_details: {
+        description: 'Select the contracts from the 09:15 NIFTY open.',
+        tags: ['NIFTY Options'], rules: [], params: [],
+      },
+    }
+    const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    try {
+      render(<MemoryRouter initialEntries={['/strategies/previous-body-breakout']}>
+        <Routes><Route path="/strategies/:key" element={<StrategyDetail />} /></Routes>
+      </MemoryRouter>)
+
+      const timeframes = await screen.findByRole('group', { name: 'Option candle timeframe' })
+      fireEvent.click(within(timeframes).getByRole('button', { name: '30m' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Arm Auto CE + PE' }))
+
+      expect(await screen.findByText(/armed for the 09:15 IST selection/)).toBeInTheDocument()
+      expect(post).toHaveBeenCalledWith('/api/strategies/opening-option-pair', {
+        body: { account_id: 1, deployment_key: key, timeframe: '30m' },
+      })
+      expect(screen.getByRole('link', { name: 'Choose a contract or run a backtest' })).toHaveAttribute(
+        'href', '/strategies/previous-body-breakout?mode=manual',
+      )
+    } finally {
+      get.mockRestore()
+      post.mockRestore()
+      confirm.mockRestore()
     }
   })
 

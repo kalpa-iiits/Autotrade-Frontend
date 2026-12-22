@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, PREVIOUS_BODY_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -28,6 +28,7 @@ export default function StrategyDetail() {
   const account = useCurrentAccount()
   const item = useLoad(() => unwrap<CatalogStrategy>(api.GET('/api/strategies/catalog/{key}', { params: { path: { key } } })), [key])
   const pairName = params.get('mode') === 'manual' ? undefined : openingOptionPairName(key)
+  const bodyPair = key === PREVIOUS_BODY_DEPLOYMENT && !!pairName
   const autoDetails = pairName ? item.data?.opening_option_details : undefined
   const quoteBroker = account?.broker === 'arrow' ? 'Arrow' : account?.broker === 'fyers' ? 'FYERS' : null
   const s = item.data && autoDetails ? {
@@ -61,7 +62,7 @@ export default function StrategyDetail() {
           {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
           {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
           {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${pairName ? 'auto' : 'manual'}`} s={s} account={account} pairName={pairName} />}
-          {pairName && (
+          {pairName && !bodyPair && (
             <Suspense fallback={<Card title="Backtest data">Loading the NIFTY spot replay…</Card>}>
               <NiftySpotBacktest />
             </Suspense>
@@ -77,8 +78,8 @@ export default function StrategyDetail() {
           {pairName && (
             <Card title="Manual single-contract strategies">
               <div className="row" style={{ gap: 16 }}>
-                <Link to={`/strategies/${s.key}?mode=manual`}>50-point target</Link>
-                <Link to={`/strategies/${OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT}`}>100-point target</Link>
+                <Link to={`/strategies/${s.key}?mode=manual`}>{bodyPair ? 'Choose a contract or run a backtest' : '50-point target'}</Link>
+                {!bodyPair && <Link to={`/strategies/${OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT}`}>100-point target</Link>}
               </div>
             </Card>
           )}
@@ -235,10 +236,13 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
   const requestedTimeframe = params.get('tf')
   const [timeframe, setTimeframe] = useState(requestedTimeframe && s.timeframes.includes(requestedTimeframe) ? requestedTimeframe : s.default_timeframe)
   const [sizing, setSizing] = useState<SizingDraft>(sizingDraft())
+  const [pairTimeframe, setPairTimeframe] = useState<string>()
   const [openingQuantity, setOpeningQuantity] = useState<Partial<Record<OptionSide, string>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const bodyBreakout = s.key === PREVIOUS_BODY_DEPLOYMENT
+  const selectedPairTimeframe = pairTimeframe ?? mine[0]?.timeframe ?? timeframe
   const optionSignals = s.key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = s.key === OPENING_CLOSE_DEPLOYMENT && !s.backtest_symbol
 
@@ -266,7 +270,10 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
     e.preventDefault()
     if (!pairName || !validOpeningQuantity || !strategies.data) return
     const quantities = OPTION_SIDES.map((side) => `${side} ${quantityValue(side) ? `${quantityValue(side)} units` : 'one exchange lot'}`)
-    if (!window.confirm(`Arm ${pairName} on ${account.label}? The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high. ${quantities.join(', ')} per trade.`)) return
+    const selection = bodyBreakout
+      ? `The pair is selected from the 09:15 IST NIFTY open. Each leg buys breakouts on its own ${selectedPairTimeframe} option candles.`
+      : 'The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high.'
+    if (!window.confirm(`Arm ${pairName} on ${account.label}? ${selection} ${quantities.join(', ')} per trade.`)) return
     setBusy(true)
     setError(null)
     setNote(null)
@@ -274,10 +281,11 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
       await unwrap(api.POST('/api/strategies/opening-option-pair', { body: {
         account_id: account.id,
         deployment_key: s.key,
+        timeframe: bodyBreakout ? selectedPairTimeframe : undefined,
         ce_quantity: openingQuantity.CE === undefined ? undefined : (Number(openingQuantity.CE) || null),
         pe_quantity: openingQuantity.PE === undefined ? undefined : (Number(openingQuantity.PE) || null),
       } }))
-      setNote('CE and PE are armed for the 09:20 IST selection. Manage each leg in My strategies.')
+      setNote(`CE and PE are armed for the ${bodyBreakout ? '09:15' : '09:20'} IST selection. Manage each leg in My strategies.`)
       reload()
     } catch (err) {
       setError(errorMessage(err))
@@ -325,8 +333,8 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
               {optionSignals ? 'Signal instrument' : 'Instrument'}
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
                 listId={`deploy-instruments-${s.key}`} includeNiftyOptions={optionSignals}
-                includeOptions={optionSignals || directOpeningClose || referenceDerivatives}
-                includeFutures={referenceDerivatives} derivativesOnly={referenceDerivatives}
+                includeOptions={optionSignals || directOpeningClose || referenceDerivatives || bodyBreakout}
+                includeFutures={referenceDerivatives || bodyBreakout} derivativesOnly={referenceDerivatives}
                 placeholder={referenceDerivatives ? 'Search futures or options' : optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
               {symbol && <span className="field-note">{symbolKind(symbol)}</span>}
               {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
@@ -346,6 +354,11 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
         {pairName && account.broker !== 'fyers' && account.broker !== 'arrow' && <p className="small muted">Choose a FYERS or Arrow account to arm the auto pair.</p>}
         {pairName && (account.broker === 'fyers' || account.broker === 'arrow') && (
           <form className="stack tight" onSubmit={armPair}>
+            {bodyBreakout && <div className="stack" style={{ gap: 6 }}>
+              <span className="small muted">Option candle timeframe</span>
+              <Seg label="Option candle timeframe" mono value={selectedPairTimeframe} onChange={setPairTimeframe}
+                options={s.timeframes.map((t) => ({ value: t, label: t }))} />
+            </div>}
             <div className="row" style={{ gap: 16 }}>
               {OPTION_SIDES.map((side) => (
                 <label key={side} className="field">

@@ -959,6 +959,8 @@ export interface components {
              * @default nifty-open-reference-futures-1pt
              */
             deployment_key?: string;
+            /** Timeframe */
+            timeframe?: string | null;
             /** Ce Quantity */
             ce_quantity?: number | null;
             /** Pe Quantity */
