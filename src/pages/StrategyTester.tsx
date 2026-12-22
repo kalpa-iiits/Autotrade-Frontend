@@ -5,7 +5,7 @@ import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Per
 import { Icon } from '../components/icons'
 import { TesterChart, type TesterSeries } from '../components/TesterChart'
 import { Empty, ErrorBox, Note, Seg, fmtCompact, fmtDate, fmtMoney, fmtNum, fmtQty, fmtTime, shortSymbol, useDebounced, useLoad } from '../components/ui'
-import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
+import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, PREVIOUS_BODY_DEPLOYMENT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
 
 type View = 'overview' | 'summary' | 'trades'
 
@@ -50,6 +50,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
 
 export default function StrategyTester({ s, account }: { s: CatalogStrategy; account: Account }) {
   const t = useTesterParams(s, account)
+  const buyOnly = s.key === PREVIOUS_BODY_DEPLOYMENT
   const blocked = needsLogin(account)
   const optionsMode = t.mode === 'options'
   const canLoadOptions = optionsMode && !blocked && account.broker !== 'paper'
@@ -153,7 +154,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           )}
           <KeyStats d={d} />
           {t.view === 'overview' && <Overview key={t.mode} d={d} s={s} account={account} t={t} options={options} />}
-          {t.view === 'summary' && <Summary d={d} />}
+          {t.view === 'summary' && <Summary d={d} buyOnly={buyOnly} />}
           {t.view === 'trades' && <Trades d={d} />}
           <div className="tiny muted">
             {shortSymbol(d.symbol)} · {d.timeframe} · {fmtDate(d.data_from)} – {fmtDate(d.data_to)} · {fmtQty(d.candles)} one-minute {d.option_expiry ? 'spot ' : ''}candles · ₹{fmtQty(d.capital)} capital, {d.option_lots ? `${fmtQty(d.option_lots)} lot${d.option_lots === 1 ? '' : 's'} per trade` : d.fixed_quantity ? `${fmtQty(d.fixed_quantity)} units per trade` : `${d.size_pct}% of equity per trade`}
@@ -500,8 +501,8 @@ function fmtMinutes(m: number | null): string {
   return `${Math.floor(m / 1440)}d ${Math.round((m % 1440) / 60)}h`
 }
 
-function Summary({ d }: { d: Performance }) {
-  const cols = [d.summary.all, d.summary.long, d.summary.short]
+function Summary({ d, buyOnly }: { d: Performance; buyOnly: boolean }) {
+  const cols = buyOnly ? [d.summary.long] : [d.summary.all, d.summary.long, d.summary.short]
   const money = (v: number | null, p?: number | null, sign = false) => (
     <>
       <span className={sign && v ? (v > 0 ? 'pos' : 'neg') : ''}><Money v={v} sign={sign} /></span>
@@ -538,9 +539,9 @@ function Summary({ d }: { d: Performance }) {
           <thead>
             <tr>
               <th>Metric</th>
-              <th className="num">All</th>
+              {!buyOnly && <th className="num">All</th>}
               <th className="num">Long</th>
-              <th className="num">Short</th>
+              {!buyOnly && <th className="num">Short</th>}
             </tr>
           </thead>
           <tbody>

@@ -67,7 +67,7 @@ export default function StrategyDetail() {
               <NiftySpotBacktest />
             </Suspense>
           )}
-          {!pairName && account && <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} />}
+          {(!pairName || bodyPair) && account && <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} />}
           {!account && <NeedAccount />}
           {showDetails && (
             <div className="split even" style={{ alignItems: 'start' }}>
@@ -78,7 +78,7 @@ export default function StrategyDetail() {
           {pairName && (
             <Card title="Manual single-contract strategies">
               <div className="row" style={{ gap: 16 }}>
-                <Link to={`/strategies/${s.key}?mode=manual`}>{bodyPair ? 'Choose a contract or run a backtest' : '50-point target'}</Link>
+                <Link to={`/strategies/${s.key}?mode=manual`}>{bodyPair ? 'Choose a contract for live trading' : '50-point target'}</Link>
                 {!bodyPair && <Link to={`/strategies/${OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT}`}>100-point target</Link>}
               </div>
             </Card>

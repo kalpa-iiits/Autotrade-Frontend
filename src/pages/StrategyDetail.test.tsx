@@ -99,7 +99,7 @@ describe('strategy deployment access', () => {
       default_timeframe: '1m', default_symbol: null,
       timeframes: ['1m', '3m', '5m', '10m', '15m', '30m', '60m'],
       quantity: 65, max_order_qty: 3600, max_position: 1800, max_orders_per_day: 100,
-      backtest_initial_capital: null, backtest_note: null, backtest_only: false,
+      backtest_initial_capital: null, backtest_note: 'Buy-only replay of the selected instrument.', backtest_only: false,
       paper_only: false, capital_sizing: false, backtest_fixed_quantity: null,
       backtest_commission_per_unit: 0,
       opening_option_details: {
@@ -124,7 +124,9 @@ describe('strategy deployment access', () => {
       expect(post).toHaveBeenCalledWith('/api/strategies/opening-option-pair', {
         body: { account_id: 1, deployment_key: key, timeframe: '30m' },
       })
-      expect(screen.getByRole('link', { name: 'Choose a contract or run a backtest' })).toHaveAttribute(
+      expect(screen.getByRole('heading', { name: 'Backtest data' })).toBeInTheDocument()
+      expect(screen.getByText('Buy-only replay of the selected instrument.')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Choose a contract for live trading' })).toHaveAttribute(
         'href', '/strategies/previous-body-breakout?mode=manual',
       )
     } finally {

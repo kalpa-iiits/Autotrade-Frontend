@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
-import type { Account, CatalogStrategy } from '../api/types'
+import type { Account, CatalogStrategy, Performance, TesterStats } from '../api/types'
 import { loadPerformance, searchInstruments } from '../strategies'
 import StrategyTester from './StrategyTester'
 
@@ -54,6 +54,27 @@ it('selects the broker option symbol from the tester search results', async () =
 
   expect(screen.getByRole('combobox', { name: 'Instrument' })).toHaveValue(symbol)
   await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(symbol))
+})
+
+it('shows only the long column for Previous Body Breakout performance', async () => {
+  const account = { id: 1, broker: 'fyers' } as Account
+  const strategy = {
+    key: 'previous-body-breakout', default_timeframe: '1m', timeframes: ['1m'],
+  } as CatalogStrategy
+  const emptyStats = { trades: 0, wins: 0, profit_factor: null } as TesterStats
+  const report: Performance = {
+    deployment_key: strategy.key, symbol: 'NSE:NIFTY50-INDEX', timeframe: '1m',
+    candles: 10, capital: 500000, size_pct: 100, fixed_quantity: 1,
+    blocked_signals: 0, commission_per_unit: 0, generated_at: '2026-12-01T10:00:00Z',
+    start: '2026-12-01', end: '2026-12-01', data_from: '2026-12-01', data_to: '2026-12-01',
+    assumptions: [], trades: [], buy_hold: [], summary: { all: emptyStats, long: emptyStats, short: emptyStats },
+  }
+  vi.mocked(loadPerformance).mockResolvedValueOnce(report)
+
+  render(<MemoryRouter initialEntries={['/?view=summary']}><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  expect(await screen.findByRole('columnheader', { name: 'Long' })).toBeInTheDocument()
+  expect(screen.queryByRole('columnheader', { name: 'Short' })).not.toBeInTheDocument()
 })
 
 it.each([
