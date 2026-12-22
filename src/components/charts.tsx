@@ -9,8 +9,12 @@ export interface Point {
 /** A tiny trend line; green when the last value is at or above the first, red otherwise. */
 export function Sparkline({ values, width = 64, height = 22 }: { values: number[]; width?: number; height?: number }) {
   if (values.length < 2) return <svg width={width} height={height} aria-hidden="true" />
-  const min = Math.min(...values)
-  const max = Math.max(...values)
+  let min = values[0]
+  let max = values[0]
+  for (const value of values) {
+    min = Math.min(min, value)
+    max = Math.max(max, value)
+  }
   const span = max - min || 1
   const step = width / (values.length - 1)
   const d = values.map((v, i) => `${i ? 'L' : 'M'}${(i * step).toFixed(1)},${(height - 2 - ((v - min) / span) * (height - 4)).toFixed(1)}`).join('')

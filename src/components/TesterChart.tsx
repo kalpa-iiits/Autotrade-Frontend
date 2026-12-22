@@ -87,12 +87,24 @@ export function TesterChart({
     }
     const bh = buyHold.map((p) => ({ x: xAt(new Date(p.t).getTime()), v: p.pnl }))
 
-    const vals = [0]
-    if (show.pnl || show.drawdowns) vals.push(...trades.map((t) => t.cum_pnl))
-    if (show.excursions) vals.push(...trades.map((t) => t.run_up ?? 0), ...trades.map((t) => -(t.drawdown ?? 0)))
-    if (show.buyHold) vals.push(...bh.map((p) => p.v))
-    let lo = Math.min(...vals)
-    let hi = Math.max(...vals)
+    let lo = 0
+    let hi = 0
+    for (const trade of trades) {
+      if (show.pnl || show.drawdowns) {
+        lo = Math.min(lo, trade.cum_pnl)
+        hi = Math.max(hi, trade.cum_pnl)
+      }
+      if (show.excursions) {
+        lo = Math.min(lo, -(trade.drawdown ?? 0))
+        hi = Math.max(hi, trade.run_up ?? 0)
+      }
+    }
+    if (show.buyHold) {
+      for (const point of bh) {
+        lo = Math.min(lo, point.v)
+        hi = Math.max(hi, point.v)
+      }
+    }
     if (hi === lo) {
       hi += 1
       lo -= 1
