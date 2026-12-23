@@ -147,7 +147,7 @@ describe('strategy deployment access', () => {
     expect(deploymentPanelMode({ backtest_only: false, paper_only: false }, live)).toBe('deploy')
   })
 
-  it('adds one selected Arrow put without arming an auto pair', async () => {
+  it('adds 65 units as one lot of the selected Arrow put', async () => {
     selectedBroker.name = 'arrow'
     const key = 'previous-body-breakout-single-option'
     const symbol = 'NFO:NIFTY29DEC26P25000'
@@ -160,6 +160,9 @@ describe('strategy deployment access', () => {
     }
     const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
     const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: { symbol, timeframe: '1m' }, response: new Response() })
+    vi.mocked(searchInstruments).mockResolvedValue([
+      { symbol, ticker: 'NIFTY', name: 'NIFTY 29 Dec 2026 25000 PE', kind: 'option', lot_size: 65 },
+    ])
 
     try {
       render(<MemoryRouter initialEntries={[`/strategies/${key}`]}>
@@ -170,10 +173,16 @@ describe('strategy deployment access', () => {
       fireEvent.change(input, { target: { value: 'NSE:NIFTY50-INDEX' } })
       expect(add).toBeDisabled()
       fireEvent.change(input, { target: { value: symbol } })
+      expect(await screen.findByText('1 lot = 65 units. Enter a multiple of 65.')).toBeInTheDocument()
+      const quantity = screen.getByRole('textbox', { name: 'Units per trade' })
+      fireEvent.change(quantity, { target: { value: '1' } })
+      expect(add).toBeDisabled()
+      fireEvent.change(quantity, { target: { value: '65' } })
+      expect(screen.getByText('65 units = 1 lot.')).toBeInTheDocument()
       fireEvent.click(add)
       expect(await screen.findByText(/Added on NIFTY29DEC26P25000/)).toBeInTheDocument()
       expect(post).toHaveBeenCalledWith('/api/strategies', { body: {
-        account_id: 1, deployment_key: key, symbol, timeframe: '1m', size_mode: 'fixed', fixed_quantity: null,
+        account_id: 1, deployment_key: key, symbol, timeframe: '1m', size_mode: 'fixed', fixed_quantity: 65,
       } })
     } finally {
       get.mockRestore()

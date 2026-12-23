@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { brokerTitle, useCurrentAccount } from '../accounts'
 import { api, errorMessage, unwrap } from '../api/client'
-import type { Account, CatalogStrategy, Instance, RuleKind } from '../api/types'
+import type { Account, CatalogStrategy, Instance, InstrumentSuggestion, RuleKind } from '../api/types'
 import { Icon, type IconName } from '../components/icons'
 import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
@@ -233,6 +233,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
     pairName ? i.opening_option && catalogDeploymentKey(i) === s.key : i.deployment_key === s.key,
   )
   const [symbol, setSymbol] = useState(mine.find((i) => !i.opening_option)?.symbol ?? s.default_symbol ?? '')
+  const [selectedInstrument, setSelectedInstrument] = useState<InstrumentSuggestion>()
   const requestedTimeframe = params.get('tf')
   const [timeframe, setTimeframe] = useState(requestedTimeframe && s.timeframes.includes(requestedTimeframe) ? requestedTimeframe : s.default_timeframe)
   const [sizing, setSizing] = useState<SizingDraft>(sizingDraft())
@@ -243,6 +244,10 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
   const [note, setNote] = useState<string | null>(null)
   const bodyBreakout = s.key === PREVIOUS_BODY_DEPLOYMENT
   const singleOption = s.key === PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT
+  const bodyOption = singleOption || (bodyBreakout && isNseOption(symbol.trim()))
+  const optionLot = bodyOption && selectedInstrument?.symbol === symbol.trim() && selectedInstrument.lot_size
+    ? selectedInstrument.lot_size : undefined
+  const invalidOptionQuantity = Boolean(optionLot && sizing.qty && (Number(sizing.qty) < optionLot || Number(sizing.qty) % optionLot !== 0))
   const selectedPairTimeframe = pairTimeframe ?? mine[0]?.timeframe ?? timeframe
   const optionSignals = s.key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = s.key === OPENING_CLOSE_DEPLOYMENT && !s.backtest_symbol
@@ -297,7 +302,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (singleOption && !isNseOption(symbol.trim())) return
+    if ((singleOption && !isNseOption(symbol.trim())) || invalidOptionQuantity) return
     setBusy(true)
     setError(null)
     setNote(null)
@@ -335,6 +340,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
             <label className="field grow" style={{ minWidth: 220 }}>
               {singleOption ? 'Option contract' : optionSignals ? 'Signal instrument' : 'Instrument'}
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
+                onExactMatch={singleOption || bodyBreakout ? setSelectedInstrument : undefined}
                 listId={`deploy-instruments-${s.key}`} includeNiftyOptions={optionSignals}
                 includeOptions={singleOption || optionSignals || directOpeningClose || referenceDerivatives || bodyBreakout}
                 optionsOnly={singleOption}
@@ -350,9 +356,9 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
               <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={s.timeframes.map((t) => ({ value: t, label: t }))} />
             </div>
           </div>
-          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives || singleOption} />
+          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives || bodyOption} lotSize={optionLot} />
           <div className="deploy-submit">
-            <button type="submit" className="primary" disabled={busy || !symbol.trim() || (singleOption && !isNseOption(symbol.trim())) || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
+            <button type="submit" className="primary" disabled={busy || !symbol.trim() || (singleOption && !isNseOption(symbol.trim())) || invalidOptionQuantity || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
         </form>}
         {pairName && account.broker !== 'fyers' && account.broker !== 'arrow' && <p className="small muted">Choose a FYERS or Arrow account to arm the auto pair.</p>}
