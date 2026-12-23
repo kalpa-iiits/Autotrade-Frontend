@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { errorMessage } from '../api/client'
 import type { InstrumentSuggestion } from '../api/types'
-import { searchInstruments } from '../strategies'
+import { isNseOption, searchInstruments } from '../strategies'
 import { useDebounced } from './ui'
 
 /** A symbol field that suggests the account broker's instruments as the user types.
  *  `onPick` (when given) handles a picked suggestion instead of `onChange`. */
-export function InstrumentInput({ accountId, value, onChange, onPick, listId, autoFocus, includeNiftyOptions = false, includeOptions = includeNiftyOptions, includeFutures = false, derivativesOnly = false, placeholder = 'Start typing an instrument' }: { accountId: number; value: string; onChange: (symbol: string) => void; onPick?: (symbol: string) => void; listId: string; autoFocus?: boolean; includeNiftyOptions?: boolean; includeOptions?: boolean; includeFutures?: boolean; derivativesOnly?: boolean; placeholder?: string }) {
+export function InstrumentInput({ accountId, value, onChange, onPick, listId, autoFocus, includeNiftyOptions = false, optionsOnly = false, includeOptions = includeNiftyOptions || optionsOnly, includeFutures = false, derivativesOnly = false, placeholder = 'Start typing an instrument' }: { accountId: number; value: string; onChange: (symbol: string) => void; onPick?: (symbol: string) => void; listId: string; autoFocus?: boolean; includeNiftyOptions?: boolean; includeOptions?: boolean; includeFutures?: boolean; derivativesOnly?: boolean; optionsOnly?: boolean; placeholder?: string }) {
   const [open, setOpen] = useState(false)
   const [results, setResults] = useState<{ query: string; items: InstrumentSuggestion[] }>()
   const [error, setError] = useState<string | null>(null)
@@ -20,6 +20,7 @@ export function InstrumentInput({ accountId, value, onChange, onPick, listId, au
     searchInstruments(accountId, query, controller.signal, { includeOptions, ...(includeFutures ? { includeFutures: true } : {}) }).then((items) => {
       if (controller.signal.aborted) return
       setResults({ query, items: items.filter((item) =>
+        (!optionsOnly || (item.kind === 'option' && isNseOption(item.symbol))) &&
         (!derivativesOnly || item.kind === 'future' || item.kind === 'option') &&
         (!includeNiftyOptions || item.kind !== 'option' || item.ticker === 'NIFTY')) })
       setError(null)
@@ -29,7 +30,7 @@ export function InstrumentInput({ accountId, value, onChange, onPick, listId, au
       setError(errorMessage(err))
     })
     return () => controller.abort()
-  }, [accountId, query, includeNiftyOptions, includeOptions, includeFutures, derivativesOnly])
+  }, [accountId, query, includeNiftyOptions, includeOptions, includeFutures, derivativesOnly, optionsOnly])
 
   return (
     <>

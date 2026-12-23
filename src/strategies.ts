@@ -8,6 +8,7 @@ export const OPTION_SIGNAL_DEPLOYMENT = 'nifty-previous-candle-reversal-atm-opti
 export const OPENING_CLOSE_DEPLOYMENT = 'nifty-opening-close-reversal-atm-options'
 export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futures-1pt'
 export const PREVIOUS_BODY_DEPLOYMENT = 'previous-body-breakout'
+export const PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT = 'previous-body-breakout-single-option'
 const OPENING_OPTION_PAIR_DEPLOYMENT = 'nifty-open-reference-futures-1pt-tp50'
 
 export function openingOptionPairName(key: string): string | undefined {
@@ -17,6 +18,11 @@ export function openingOptionPairName(key: string): string | undefined {
 
 export function isOpeningReferenceDerivatives(key: string): boolean {
   return key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT || key === OPENING_OPTION_PAIR_DEPLOYMENT
+}
+
+export function isNseOption(symbol: string): boolean {
+  return /^(?:NSE|NFO):.+\d(?:CE|PE)$/.test(symbol) ||
+    /^NFO:[A-Z0-9&_-]+\d{2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2}[CP]\d+(?:\.\d+)?$/.test(symbol)
 }
 
 export function catalogDeploymentKey(inst: Pick<Instance, 'deployment_key' | 'opening_option'>): string {

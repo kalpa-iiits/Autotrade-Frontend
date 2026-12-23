@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, PREVIOUS_BODY_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, PREVIOUS_BODY_DEPLOYMENT, PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT, catalogDeploymentKey, isNseOption, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -78,7 +78,7 @@ export default function StrategyDetail() {
           {pairName && (
             <Card title="Manual single-contract strategies">
               <div className="row" style={{ gap: 16 }}>
-                <Link to={`/strategies/${s.key}?mode=manual`}>{bodyPair ? 'Choose a contract for live trading' : '50-point target'}</Link>
+                <Link to={`/strategies/${s.key}?mode=manual`}>{bodyPair ? 'Two-way stop reversal' : '50-point target'}</Link>
                 {!bodyPair && <Link to={`/strategies/${OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT}`}>100-point target</Link>}
               </div>
             </Card>
@@ -242,6 +242,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const bodyBreakout = s.key === PREVIOUS_BODY_DEPLOYMENT
+  const singleOption = s.key === PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT
   const selectedPairTimeframe = pairTimeframe ?? mine[0]?.timeframe ?? timeframe
   const optionSignals = s.key === OPTION_SIGNAL_DEPLOYMENT
   const directOpeningClose = s.key === OPENING_CLOSE_DEPLOYMENT && !s.backtest_symbol
@@ -296,6 +297,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (singleOption && !isNseOption(symbol.trim())) return
     setBusy(true)
     setError(null)
     setNote(null)
@@ -317,6 +319,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
       <section className="card stack" id="deploy">
         <div>
           <h2 style={{ fontSize: 17 }}>Deploy on {account.label}</h2>
+          {bodyBreakout && pairName && <Link to={`/strategies/${PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT}`}>Choose a single option</Link>}
           {!pairName && <p className="small muted" style={{ marginTop: 4 }}>
             Added stopped. Once started, it places {s.paper_only ? 'simulated paper orders' : 'real orders'} on this account.
           </p>}
@@ -330,13 +333,14 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
         {!pairName && <form className="stack" onSubmit={submit}>
           <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
             <label className="field grow" style={{ minWidth: 220 }}>
-              {optionSignals ? 'Signal instrument' : 'Instrument'}
+              {singleOption ? 'Option contract' : optionSignals ? 'Signal instrument' : 'Instrument'}
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
                 listId={`deploy-instruments-${s.key}`} includeNiftyOptions={optionSignals}
-                includeOptions={optionSignals || directOpeningClose || referenceDerivatives || bodyBreakout}
+                includeOptions={singleOption || optionSignals || directOpeningClose || referenceDerivatives || bodyBreakout}
+                optionsOnly={singleOption}
                 includeFutures={referenceDerivatives || bodyBreakout} derivativesOnly={referenceDerivatives}
-                placeholder={referenceDerivatives ? 'Search futures or options' : optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
-              {symbol && <span className="field-note">{symbolKind(symbol)}</span>}
+                placeholder={singleOption ? 'Search by strike, expiry, or symbol' : referenceDerivatives ? 'Search futures or options' : optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
+              {symbol && !singleOption && <span className="field-note">{symbolKind(symbol)}</span>}
               {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
               {directOpeningClose && <span className="field-note">Use the selected chart for signals. NIFTY 50 spot selects its ATM call and put.</span>}
               {referenceDerivatives && <span className="field-note">The reference is the selected contract’s 100-period EMA on completed one-minute candles. Start before 09:20 IST.</span>}
@@ -346,9 +350,9 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
               <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={s.timeframes.map((t) => ({ value: t, label: t }))} />
             </div>
           </div>
-          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives} />
+          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives || singleOption} />
           <div className="deploy-submit">
-            <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
+            <button type="submit" className="primary" disabled={busy || !symbol.trim() || (singleOption && !isNseOption(symbol.trim())) || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
         </form>}
         {pairName && account.broker !== 'fyers' && account.broker !== 'arrow' && <p className="small muted">Choose a FYERS or Arrow account to arm the auto pair.</p>}

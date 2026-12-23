@@ -5,7 +5,7 @@ import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Per
 import { Icon } from '../components/icons'
 import { TesterChart, type TesterSeries } from '../components/TesterChart'
 import { Empty, ErrorBox, Note, Seg, fmtCompact, fmtDate, fmtMoney, fmtNum, fmtQty, fmtTime, shortSymbol, useDebounced, useLoad } from '../components/ui'
-import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, PREVIOUS_BODY_DEPLOYMENT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
+import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, PREVIOUS_BODY_DEPLOYMENT, PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT, RANGE_PRESETS, isNseOption, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
 
 type View = 'overview' | 'summary' | 'trades'
 
@@ -28,7 +28,8 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
     defaultRange,
     expiry: params.get('expiry'),
     lots: Number.isSafeInteger(lots) && lots > 0 ? lots : 1,
-    symbol: (!s.backtest_symbol && params.get('symbol')) || testSymbol(account, s),
+    symbol: (!s.backtest_symbol && params.get('symbol')) ||
+      (s.key === PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT ? '' : testSymbol(account, s)),
     timeframe: s.timeframes.includes(params.get('tf') ?? '') ? params.get('tf')! : testTimeframe(s),
     preset,
     range,
@@ -50,7 +51,8 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
 
 export default function StrategyTester({ s, account }: { s: CatalogStrategy; account: Account }) {
   const t = useTesterParams(s, account)
-  const buyOnly = s.key === PREVIOUS_BODY_DEPLOYMENT
+  const singleOption = s.key === PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT
+  const buyOnly = s.key === PREVIOUS_BODY_DEPLOYMENT || singleOption
   const blocked = needsLogin(account)
   const optionsMode = t.mode === 'options'
   const canLoadOptions = optionsMode && !blocked && account.broker !== 'paper'
@@ -64,7 +66,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const options = optionsMode && expiry && expiries?.includes(expiry)
     ? { option_expiry: expiry, option_lots: t.lots }
     : undefined
-  const ready = !blocked && (!optionsMode || (canLoadOptions && options !== undefined))
+  const ready = !blocked && (!singleOption || isNseOption(t.symbol)) && (!optionsMode || (canLoadOptions && options !== undefined))
   const perf = useLoad(
     () => (ready ? loadPerformance(s.key, account.id, t.symbol, t.timeframe, t.range, t.capital, t.sizePct, t.fixedQty, options) : Promise.resolve(undefined)),
     [s.key, account.id, t.symbol, t.timeframe, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, ready, options?.option_expiry, options?.option_lots],
@@ -93,7 +95,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           <span className="mono small" aria-label="Instrument">{t.symbol}</span>
         ) : (
           <SymbolPicker key={`${account.id}:${t.symbol}:${t.mode}`} account={account} symbol={t.symbol}
-            includeDerivatives={!optionsMode} onPick={(symbol) => t.set({ symbol, expiry: null })} />
+            includeDerivatives={!optionsMode} optionsOnly={singleOption} onPick={(symbol) => t.set({ symbol, expiry: null })} />
         )}
         {canLoadOptions && (
           <select aria-label="Option expiry" value={options?.option_expiry ?? ''} onChange={(e) => t.set({ expiry: e.target.value })} disabled={!expiries?.length}>
@@ -283,8 +285,8 @@ function CapitalPicker({ capital, sizePct, fixedQty, lotSizing, onPick }: { capi
   )
 }
 
-function SymbolPicker({ account, symbol, includeDerivatives, onPick }: {
-  account: Account; symbol: string; includeDerivatives: boolean; onPick: (s: string) => void
+function SymbolPicker({ account, symbol, includeDerivatives, optionsOnly, onPick }: {
+  account: Account; symbol: string; includeDerivatives: boolean; optionsOnly: boolean; onPick: (s: string) => void
 }) {
   const [draft, setDraft] = useState(symbol)
   const [open, setOpen] = useState(false)
@@ -299,16 +301,16 @@ function SymbolPicker({ account, symbol, includeDerivatives, onPick }: {
     const controller = new AbortController()
     searchInstruments(account.id, query, controller.signal, {
       includeOptions: includeDerivatives,
-      includeFutures: includeDerivatives,
+      includeFutures: includeDerivatives && !optionsOnly,
     })
       .then((items) => {
-        if (!controller.signal.aborted) setResults({ query, items })
+        if (!controller.signal.aborted) setResults({ query, items: optionsOnly ? items.filter((item) => isNseOption(item.symbol)) : items })
       })
       .catch(() => {
         if (!controller.signal.aborted) setResults({ query, items: [] })
       })
     return () => controller.abort()
-  }, [account.id, query, includeDerivatives, open])
+  }, [account.id, query, includeDerivatives, optionsOnly, open])
 
   const suggestions = open && results?.query === searchText ? results.items : []
   const expanded = suggestions.length > 0
@@ -317,6 +319,7 @@ function SymbolPicker({ account, symbol, includeDerivatives, onPick }: {
     if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' })
   }, [activeId])
   function pick(value: string) {
+    if (optionsOnly && !isNseOption(value)) return
     setDraft(value)
     setOpen(false)
     setActiveIndex(-1)
@@ -340,7 +343,7 @@ function SymbolPicker({ account, symbol, includeDerivatives, onPick }: {
     <div className="input-wrap symbol-input">
       <Icon name="search" size={14} />
       <input className="mono" value={draft} aria-label="Instrument" role="combobox" autoComplete="off"
-        placeholder={includeDerivatives ? 'Search spot, options or futures' : 'Search underlying'}
+        placeholder={optionsOnly ? 'Search calls or puts' : includeDerivatives ? 'Search spot, options or futures' : 'Search underlying'}
         aria-autocomplete="list" aria-controls={listId} aria-expanded={expanded}
         aria-activedescendant={activeId}
         onChange={(event) => { setDraft(event.target.value); setActiveIndex(-1); setOpen(true) }}

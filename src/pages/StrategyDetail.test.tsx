@@ -126,7 +126,10 @@ describe('strategy deployment access', () => {
       })
       expect(screen.getByRole('heading', { name: 'Backtest data' })).toBeInTheDocument()
       expect(screen.getByText('Buy-only replay of the selected instrument.')).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'Choose a contract for live trading' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Choose a single option' })).toHaveAttribute(
+        'href', '/strategies/previous-body-breakout-single-option',
+      )
+      expect(screen.getByRole('link', { name: 'Two-way stop reversal' })).toHaveAttribute(
         'href', '/strategies/previous-body-breakout?mode=manual',
       )
     } finally {
@@ -142,6 +145,40 @@ describe('strategy deployment access', () => {
     expect(deploymentPanelMode({ backtest_only: false, paper_only: true }, null)).toBe('paper-only')
     expect(deploymentPanelMode({ backtest_only: false, paper_only: true }, paper)).toBe('deploy')
     expect(deploymentPanelMode({ backtest_only: false, paper_only: false }, live)).toBe('deploy')
+  })
+
+  it('adds one selected Arrow put without arming an auto pair', async () => {
+    selectedBroker.name = 'arrow'
+    const key = 'previous-body-breakout-single-option'
+    const symbol = 'NFO:NIFTY29DEC26P25000'
+    const catalog: CatalogStrategy = {
+      key, strategy: key, label: 'Previous Body Breakout · Single Option', description: 'Buy one option.',
+      tags: [], rules: [], params: [], default_timeframe: '1m', timeframes: ['1m'], default_symbol: null,
+      quantity: 1, max_order_qty: 3600, max_position: 1800, max_orders_per_day: 100, capital_sizing: false,
+      backtest_initial_capital: null, backtest_note: null, backtest_only: false, paper_only: false,
+      backtest_fixed_quantity: 1, backtest_commission_per_unit: 0,
+    }
+    const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: { symbol, timeframe: '1m' }, response: new Response() })
+
+    try {
+      render(<MemoryRouter initialEntries={[`/strategies/${key}`]}>
+        <Routes><Route path="/strategies/:key" element={<StrategyDetail />} /></Routes>
+      </MemoryRouter>)
+      const input = await screen.findByRole('combobox', { name: 'Option contract' })
+      const add = screen.getByRole('button', { name: 'Add strategy' })
+      fireEvent.change(input, { target: { value: 'NSE:NIFTY50-INDEX' } })
+      expect(add).toBeDisabled()
+      fireEvent.change(input, { target: { value: symbol } })
+      fireEvent.click(add)
+      expect(await screen.findByText(/Added on NIFTY29DEC26P25000/)).toBeInTheDocument()
+      expect(post).toHaveBeenCalledWith('/api/strategies', { body: {
+        account_id: 1, deployment_key: key, symbol, timeframe: '1m', size_mode: 'fixed', fixed_quantity: null,
+      } })
+    } finally {
+      get.mockRestore()
+      post.mockRestore()
+    }
   })
 
   it('directs live-account users to select a paper account', () => {
