@@ -8,7 +8,7 @@ export function SizingFields({ draft, onChange, defaultQty, cap, allowCapital = 
   return (
     <div className="stack" style={{ gap: 6 }}>
       <span style={{ fontSize: 12, color: 'var(--muted)' }}>Position size</span>
-      <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+      <div className="row" style={{ gap: 10, alignItems: 'flex-end' }}>
         <Seg
           label="Position size"
           value={draft.mode}
@@ -16,15 +16,17 @@ export function SizingFields({ draft, onChange, defaultQty, cap, allowCapital = 
           options={allowCapital ? [{ value: 'fixed', label: 'Fixed quantity' }, { value: 'capital', label: 'Capital per trade' }] : [{ value: 'fixed', label: 'Fixed quantity' }]}
         />
         {draft.mode === 'fixed' ? (
-          <input
-            className="mono"
-            style={{ width: 130 }}
-            inputMode="numeric"
-            aria-label="Units per trade"
-            placeholder={defaultOneLot ? (lotSize ? `${fmtQty(lotSize)} units` : '1 exchange lot') : `${fmtQty(defaultQty)} units`}
-            value={draft.qty}
-            onChange={(e) => onChange({ ...draft, qty: e.target.value.replace(/\D/g, '') })}
-          />
+          <label className="field">
+            Units per trade
+            <input
+              className="mono"
+              style={{ width: 130 }}
+              inputMode="numeric"
+              placeholder={lotSize ? `e.g. ${fmtQty(lotSize)}` : 'Enter units'}
+              value={draft.qty}
+              onChange={(e) => onChange({ ...draft, qty: e.target.value.replace(/\D/g, '') })}
+            />
+          </label>
         ) : (
           <input
             className="mono"
@@ -39,7 +41,7 @@ export function SizingFields({ draft, onChange, defaultQty, cap, allowCapital = 
       </div>
       <span className="field-note">
         {draft.mode === 'fixed'
-          ? `Every entry trades this many units (blank: ${defaultOneLot ? 'one lot of the selected contract' : `the strategy’s ${fmtQty(defaultQty)}`}). At most ${fmtQty(cap)}.`
+          ? `Leave blank to trade ${defaultOneLot ? 'one lot of the selected contract' : `${fmtQty(defaultQty)} units`}. Maximum ${fmtQty(cap)} units.`
           : `Each entry buys as many units as this pays for at the entry price, in whole lots, up to ${fmtQty(cap)} unit${cap === 1 ? '' : 's'} (the strategy’s limit).`}
       </span>
       {draft.mode === 'fixed' && lotSize && (
