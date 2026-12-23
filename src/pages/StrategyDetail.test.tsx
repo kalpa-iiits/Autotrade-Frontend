@@ -98,13 +98,13 @@ describe('strategy deployment access', () => {
       tags: [], rules: [], params: [],
       default_timeframe: '1m', default_symbol: null,
       timeframes: ['1m', '3m', '5m', '10m', '15m', '30m', '60m'],
-      quantity: 65, max_order_qty: 3600, max_position: 1800, max_orders_per_day: 100,
+      quantity: 1, max_order_qty: 3600, max_position: 1800, max_orders_per_day: 100,
       backtest_initial_capital: null, backtest_note: 'Buy-only replay of the selected instrument.', backtest_only: false,
       paper_only: false, capital_sizing: false, backtest_fixed_quantity: null,
       backtest_commission_per_unit: 0,
       opening_option_details: {
         description: 'Select the contracts from the 09:15 NIFTY open.',
-        tags: ['NIFTY Options'], rules: [], params: [],
+        tags: ['NIFTY Options'], rules: [], params: [], default_lot_size: 65,
       },
     }
     const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
@@ -118,11 +118,18 @@ describe('strategy deployment access', () => {
 
       const timeframes = await screen.findByRole('group', { name: 'Option candle timeframe' })
       fireEvent.click(within(timeframes).getByRole('button', { name: '30m' }))
+      for (const side of ['CE', 'PE']) {
+        const input = screen.getByRole('spinbutton', { name: `${side} units per trade` })
+        expect(input).toHaveAttribute('placeholder', 'e.g. 65')
+        fireEvent.change(input, { target: { value: '65' } })
+        expect(input).toHaveValue(65)
+      }
+      expect(screen.getAllByText('65 units = 1 lot')).toHaveLength(2)
       fireEvent.click(screen.getByRole('button', { name: 'Arm Auto CE + PE' }))
 
       expect(await screen.findByText(/armed for the 09:15 IST selection/)).toBeInTheDocument()
       expect(post).toHaveBeenCalledWith('/api/strategies/opening-option-pair', {
-        body: { account_id: 1, deployment_key: key, timeframe: '30m' },
+        body: { account_id: 1, deployment_key: key, timeframe: '30m', ce_quantity: 65, pe_quantity: 65 },
       })
       expect(screen.getByRole('heading', { name: 'Backtest data' })).toBeInTheDocument()
       expect(screen.getByText('Buy-only replay of the selected instrument.')).toBeInTheDocument()

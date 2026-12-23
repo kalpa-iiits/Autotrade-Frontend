@@ -237,7 +237,7 @@ export interface CatalogStrategy {
   rules: StrategyRule[]
   params: StrategyParam[]
   /** Detail-page metadata for the auto pair attached to the manual deployment. */
-  opening_option_details?: Pick<CatalogStrategy, 'description' | 'tags' | 'rules' | 'params'>
+  opening_option_details?: Pick<CatalogStrategy, 'description' | 'tags' | 'rules' | 'params'> & { default_lot_size?: number }
   default_symbol: string | null
   default_timeframe: string
   timeframes: string[]

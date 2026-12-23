@@ -5,7 +5,7 @@ import { api, errorMessage, unwrap } from '../api/client'
 import type { Account, CatalogStrategy, Instance, InstrumentSuggestion, RuleKind } from '../api/types'
 import { Icon, type IconName } from '../components/icons'
 import { Page } from '../components/Page'
-import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
+import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, fmtQty, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
 import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, PREVIOUS_BODY_DEPLOYMENT, PREVIOUS_BODY_SINGLE_OPTION_DEPLOYMENT, catalogDeploymentKey, isNseOption, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
@@ -370,16 +370,31 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
                 options={s.timeframes.map((t) => ({ value: t, label: t }))} />
             </div>}
             <div className="row" style={{ gap: 16 }}>
-              {OPTION_SIDES.map((side) => (
-                <label key={side} className="field">
-                  {side} units per trade
-                  <input className="mono" type="number" min={quantityStep(side)} max={maxQuantity} step={quantityStep(side)}
-                    placeholder="One exchange lot" value={quantityValue(side)}
-                    onChange={(e) => setOpeningQuantity((old) => ({ ...old, [side]: e.target.value }))} />
-                </label>
-              ))}
+              {OPTION_SIDES.map((side) => {
+                const step = quantityStep(side)
+                const lotSize = bodyBreakout ? (step > 1 ? step : s.opening_option_details?.default_lot_size) : undefined
+                const value = quantityValue(side)
+                const lots = lotSize ? Number(value) / lotSize : 0
+                const displayLots = lots > 0 && Number.isInteger(lots) ? lots : 1
+                return (
+                  <div key={side} className="stack" style={{ gap: 6 }}>
+                    <label className="field">
+                      {side} units per trade
+                      <input className="mono" type="number" min={step} max={maxQuantity} step={step}
+                        placeholder={lotSize ? `e.g. ${fmtQty(lotSize)}` : bodyBreakout ? 'Units' : 'One exchange lot'} value={value}
+                        onChange={(e) => setOpeningQuantity((old) => ({ ...old, [side]: e.target.value }))} />
+                    </label>
+                    {lotSize && <span className="field-note">
+                      {fmtQty(lotSize * displayLots)} units = {fmtQty(displayLots)} {displayLots === 1 ? 'lot' : 'lots'}
+                    </span>}
+                  </div>
+                )
+              })}
             </div>
-            <span className="field-note">Enter units in whole exchange lots. A blank field uses one exchange lot.</span>
+            <span className="field-note">
+              {bodyBreakout ? 'A blank field uses one lot. Lot size is confirmed when each option is selected.'
+                : 'Enter units in whole exchange lots. A blank field uses one exchange lot.'}
+            </span>
             <div><button type="submit" disabled={busy || !strategies.data || !validOpeningQuantity}>Arm Auto CE + PE</button></div>
           </form>
         )}
