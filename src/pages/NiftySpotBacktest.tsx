@@ -18,7 +18,7 @@ export default function NiftySpotBacktest() {
     <section className="card tester" id="performance" aria-labelledby="nifty-spot-replay">
       <header className="tester-head">
         <h2 id="nifty-spot-replay">Backtest data</h2>
-        <span className="small muted">09:22 NIFTY 50 spot · Buy only</span>
+        <span className="small muted">09:22 NIFTY 50 spot · Buy only · +{report.targetPoints} fixed TP</span>
       </header>
       <div className="row">
         <span className="small muted">{fmtDate(report.start)} – {fmtDate(report.end)} · {fmtQty(report.sessions)} sessions</span>
@@ -49,7 +49,8 @@ export default function NiftySpotBacktest() {
         />
       </div>
       <p className="small muted">
-        Saved historical replay on NIFTY 50 index candles at one-minute resolution. Market fills include a 0.05-point adverse tick.
+        Saved NIFTY 50 replay with five-second candles for {fmtQty(report.fiveSecondSessions)} sessions and one-minute candles elsewhere.
+        Simulated market fills include a 0.05-point adverse tick. Take-profit fills use the fixed target.
       </p>
     </section>
   )

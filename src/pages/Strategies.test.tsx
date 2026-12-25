@@ -35,6 +35,7 @@ vi.mock('../strategies', async (importOriginal) => ({
       {
         key: keys.tp50, label: 'Opening Reference TP 50', tags: [], default_timeframe: '1m',
         opening_option_details: {
+          description: 'Buy each option on a 09:22 high breakout. After a stop, wait for a trade strictly inside the range. Lock 50 at +75 and take profit at +80 premium points.',
           tester: {
             key: keys.replay, backtest_symbol: 'NSE:NIFTY50-INDEX', default_timeframe: '1m', backtest_fixed_quantity: 65,
           },
@@ -61,8 +62,8 @@ it('shows the remaining auto pair and excludes retired and stopped option legs f
   const auto = await card('NIFTY 09:22 Crossover Arm')
   expect(auto.getByText('Running', { exact: true })).toBeInTheDocument()
   expect(auto.getByText('Buy only', { exact: true })).toBeInTheDocument()
-  expect(auto.getByText(/After a stop, re-enter on a fresh break above the high once the option trades strictly inside its range/)).toBeInTheDocument()
-  expect(auto.getByText(/Initial stop 5 premium points below that high\. From the entry fill, lock \+50 at \+75, lock \+100 at \+140, and target \+200/)).toBeInTheDocument()
+  expect(auto.getByText(/After a stop, wait for a trade strictly inside the range/)).toBeInTheDocument()
+  expect(auto.getByText(/Lock 50 at \+75 and take profit at \+80/)).toBeInTheDocument()
   expect(auto.queryByText(/EMA crossovers|Long and short|basket target/i)).not.toBeInTheDocument()
   expect(auto.getByText('Backtest · 1Y · NIFTY50-INDEX · 1m')).toBeInTheDocument()
   expect(await auto.findByText('Net P&L')).toBeInTheDocument()

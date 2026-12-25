@@ -105,8 +105,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
     catalogDeploymentKey(i) === s.key && i.status === 'running',
   ).length
   const report = `/strategies/${s.key}`
-  const description = pairName ? 'Auto-selects a NIFTY call and put at 09:20 IST. From 09:23 IST, buy each option on a break above its own 09:22 candle high. After a stop, re-enter on a fresh break above the high once the option trades strictly inside its range. Initial stop 5 premium points below that high. From the entry fill, lock +50 at +75, lock +100 at +140, and target +200. Square off at 15:00 IST.'
-    : s.description
+  const description = pairName ? s.opening_option_details?.description ?? pairName : s.description
   const tags = pairName ? ['NIFTY Options', 'Buy only', 'Live ticks'] : s.tags
   return (
     <section className="card library-card" onClick={() => navigate(report)}>
