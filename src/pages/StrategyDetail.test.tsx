@@ -59,7 +59,7 @@ describe('strategy deployment access', () => {
           ] },
           { kind: 'exit', title: 'Stop, target and square-off', conditions: [
             'The initial stop is 5 premium points below the 09:22 candle high.',
-            'Take profit at +80 premium points from the actual entry fill.',
+            'Take profit at +120 premium points from the actual entry fill.',
           ] },
         ],
         params: [{ name: 'stop_offset', title: 'Initial stop below 09:22 high (points)', value: 5, default: 5, description: null }],
@@ -94,7 +94,7 @@ describe('strategy deployment access', () => {
       expect(screen.getByText(`Price the order using this option’s own fresh ${broker === 'arrow' ? 'Arrow' : 'FYERS'} quote.`)).toBeInTheDocument()
       expect(screen.getByText('Initial stop below 09:22 high (points)')).toBeInTheDocument()
       expect(screen.queryByText(/raise the stop to entry \+50/)).not.toBeInTheDocument()
-      expect(screen.getByText(/Take profit at \+80/)).toBeInTheDocument()
+      expect(screen.getByText(/Take profit at \+120/)).toBeInTheDocument()
       expect(screen.queryByText('Buy one manual contract.')).not.toBeInTheDocument()
     } finally {
       get.mockRestore()

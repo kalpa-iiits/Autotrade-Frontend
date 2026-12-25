@@ -18,7 +18,7 @@ export default function NiftySpotBacktest() {
     <section className="card tester" id="performance" aria-labelledby="nifty-spot-replay">
       <header className="tester-head">
         <h2 id="nifty-spot-replay">Backtest data</h2>
-        <span className="small muted">09:22 NIFTY 50 spot · Buy only · +{report.targetPoints} fixed TP</span>
+        <span className="small muted">09:22 NIFTY 50 spot · Buy only · +{report.targetPoints} fixed TP · {report.entryCutoff} IST entry cutoff</span>
       </header>
       <div className="row">
         <span className="small muted">{fmtDate(report.start)} – {fmtDate(report.end)} · {fmtQty(report.sessions)} sessions</span>
