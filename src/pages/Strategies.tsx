@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, OPENING_CLOSE_DEPLOYMENT, OPTION_SIGNAL_DEPLOYMENT, PREVIOUS_BODY_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, PREVIOUS_BODY_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -308,8 +308,6 @@ function InstanceCard({
   const enabled = isRunning || !!auto?.armed
   const stopped = !enabled && (inst.status === 'stopped' || inst.status === 'error')
   const blocked = needsLogin(account)
-  const optionSignals = inst.deployment_key === OPTION_SIGNAL_DEPLOYMENT
-  const directOpeningClose = inst.deployment_key === OPENING_CLOSE_DEPLOYMENT
   const referenceDerivatives = !!auto || isOpeningReferenceDerivatives(inst.deployment_key)
   const deploymentKey = catalogDeploymentKey(inst)
 
@@ -403,16 +401,14 @@ function InstanceCard({
         {editing ? (
           <form className="stack tight" onSubmit={save}>
             <label className="field">
-              {optionSignals ? 'Signal instrument' : 'Symbol'}
+              Symbol
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
-                listId={`edit-instruments-${inst.id}`} includeNiftyOptions={optionSignals}
-                includeOptions={optionSignals || directOpeningClose || referenceDerivatives}
+                listId={`edit-instruments-${inst.id}`}
+                includeOptions={referenceDerivatives}
                 includeFutures={referenceDerivatives} derivativesOnly={referenceDerivatives}
-                placeholder={referenceDerivatives ? 'Search futures or options' : optionSignals ? 'Search NIFTY 26000 CE or PE' : directOpeningClose ? 'Search stocks or options' : undefined} />
+                placeholder={referenceDerivatives ? 'Search futures or options' : undefined} />
             </label>
             <span className="field-note">{symbolKind(symbol)}</span>
-            {optionSignals && <span className="field-note">Choose an expiry and strike to use that contract’s premium candles.</span>}
-            {directOpeningClose && <span className="field-note">Use the selected chart for signals. NIFTY 50 spot selects its ATM call and put.</span>}
             <div className="caps tiny">Timeframe</div>
             <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={inst.timeframes.map((t) => ({ value: t, label: t }))} />
             <SizingFields draft={sizing} onChange={setSizing} defaultQty={inst.quantity} cap={Math.min(inst.max_order_qty, inst.max_position)} allowCapital={inst.capital_sizing} defaultOneLot={referenceDerivatives} />

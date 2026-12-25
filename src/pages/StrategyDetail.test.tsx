@@ -133,9 +133,6 @@ describe('strategy deployment access', () => {
       })
       expect(screen.getByRole('heading', { name: 'Backtest data' })).toBeInTheDocument()
       expect(screen.getByText('Buy-only replay of the selected instrument.')).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'Choose a single option' })).toHaveAttribute(
-        'href', '/strategies/previous-body-breakout-single-option',
-      )
       expect(screen.getByRole('link', { name: 'Two-way stop reversal' })).toHaveAttribute(
         'href', '/strategies/previous-body-breakout?mode=manual',
       )
@@ -156,10 +153,10 @@ describe('strategy deployment access', () => {
 
   it('adds 65 units as one lot of the selected Arrow put', async () => {
     selectedBroker.name = 'arrow'
-    const key = 'previous-body-breakout-single-option'
+    const key = 'previous-body-breakout'
     const symbol = 'NFO:NIFTY29DEC26P25000'
     const catalog: CatalogStrategy = {
-      key, strategy: key, label: 'Previous Body Breakout · Single Option', description: 'Buy one option.',
+      key, strategy: key, label: 'Previous Body Breakout | Two-Way Stop Reversal', description: 'Trade a selected instrument.',
       tags: [], rules: [], params: [], default_timeframe: '1m', timeframes: ['1m'], default_symbol: null,
       quantity: 1, max_order_qty: 3600, max_position: 1800, max_orders_per_day: 100, capital_sizing: false,
       backtest_initial_capital: null, backtest_note: null, backtest_only: false, paper_only: false,
@@ -172,16 +169,16 @@ describe('strategy deployment access', () => {
     ])
 
     try {
-      render(<MemoryRouter initialEntries={[`/strategies/${key}`]}>
+      render(<MemoryRouter initialEntries={[`/strategies/${key}?mode=manual`]}>
         <Routes><Route path="/strategies/:key" element={<StrategyDetail />} /></Routes>
       </MemoryRouter>)
-      const input = await screen.findByRole('combobox', { name: 'Option contract' })
-      const add = screen.getByRole('button', { name: 'Add strategy' })
+      const heading = await screen.findByRole('heading', { name: 'Deploy on Test broker' })
+      const deploy = within(heading.closest('section')!)
+      const input = deploy.getByRole('combobox', { name: 'Instrument' })
+      const add = deploy.getByRole('button', { name: 'Add strategy' })
       const quantity = screen.getByRole('textbox', { name: 'Units per trade' })
       expect(screen.getByText('Units per trade')).toBeVisible()
       expect(quantity).toHaveAttribute('placeholder', 'Enter units')
-      fireEvent.change(input, { target: { value: 'NSE:NIFTY50-INDEX' } })
-      expect(add).toBeDisabled()
       fireEvent.change(input, { target: { value: symbol } })
       expect(await screen.findByText('1 lot = 65 units. Enter a multiple of 65.')).toBeInTheDocument()
       expect(quantity).toHaveAttribute('placeholder', 'e.g. 65')
@@ -220,7 +217,7 @@ describe('strategy deployment access', () => {
     )
   })
 
-  it('lets the signal instrument field pick a listed NIFTY option with its exact expiry', async () => {
+  it('lets the instrument picker select a listed NIFTY option with its exact expiry', async () => {
     const symbol = 'NFO:NIFTY26DEC26000PE'
     vi.mocked(searchInstruments).mockResolvedValue([
       { symbol, ticker: 'NIFTY', name: 'NIFTY 29 Dec 2026 26000 PE', kind: 'option' },
@@ -229,7 +226,7 @@ describe('strategy deployment access', () => {
     function SignalInstrument() {
       const [value, setValue] = useState('NSE:NIFTY50-INDEX')
       return <label>Signal instrument
-        <InstrumentInput accountId={1} value={value} onChange={setValue} listId="signals" includeNiftyOptions />
+        <InstrumentInput accountId={1} value={value} onChange={setValue} listId="signals" includeOptions />
       </label>
     }
 
@@ -242,7 +239,7 @@ describe('strategy deployment access', () => {
     expect(input).toHaveValue(symbol)
   })
 
-  it('lets the unrestricted signal instrument field pick single-stock options', async () => {
+  it('lets the instrument picker select single-stock options', async () => {
     const symbol = 'NSE:RELIANCE26DEC1400CE'
     vi.mocked(searchInstruments).mockResolvedValue([
       { symbol, ticker: 'RELIANCE', name: 'RELIANCE 29 Dec 2026 1400 CE', kind: 'option' },

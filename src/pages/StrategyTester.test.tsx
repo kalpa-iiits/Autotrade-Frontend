@@ -17,7 +17,7 @@ it.each([
 ] as const)('uses the fixed spot index for %s even when the URL names an option', async (broker, symbol) => {
   const account = { id: 1, broker } as Account
   const strategy = {
-    key: 'nifty-immediate-100-reversal-atm-options',
+    key: 'fixed-spot-test',
     default_timeframe: '1m',
     timeframes: ['1m'],
     backtest_symbol: 'NSE:NIFTY50-INDEX',
@@ -83,7 +83,7 @@ it.each([
 ] as const)('backtests the selected NIFTY contract %s directly', async (contract, name, kind) => {
   const account = { id: 1, broker: 'fyers' } as Account
   const strategy = {
-    key: 'nifty-previous-candle-reversal-atm-options',
+    key: 'selected-contract-test',
     default_timeframe: '1m',
     timeframes: ['1m'],
   } as CatalogStrategy
