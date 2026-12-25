@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { TesterChart } from '../components/TesterChart'
 import { fmtDate, fmtNum, fmtQty } from '../components/ui'
 import report from '../data/nifty0922Spot2026.json'
@@ -15,16 +14,14 @@ function points(value: number, sign = false): string {
 }
 
 export default function NiftySpotBacktest() {
-  const interactive = `/strategies/nifty-0922-range-breakout-options?start=${report.start}&end=${report.end}&tf=1m#performance`
   return (
     <section className="card tester" id="performance" aria-labelledby="nifty-spot-replay">
       <header className="tester-head">
         <h2 id="nifty-spot-replay">Backtest data</h2>
         <span className="small muted">09:22 NIFTY 50 spot · Buy only</span>
       </header>
-      <div className="between row">
+      <div className="row">
         <span className="small muted">{fmtDate(report.start)} – {fmtDate(report.end)} · {fmtQty(report.sessions)} sessions</span>
-        <Link to={interactive} className="small">Open NIFTY Strategy Tester</Link>
       </div>
       <div className="key-stats">
         <div>

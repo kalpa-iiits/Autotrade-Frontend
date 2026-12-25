@@ -5,14 +5,18 @@ import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Per
 import { Icon } from '../components/icons'
 import { TesterChart, type TesterSeries } from '../components/TesterChart'
 import { Empty, ErrorBox, Note, Seg, fmtCompact, fmtDate, fmtMoney, fmtNum, fmtQty, fmtTime, shortSymbol, useDebounced, useLoad } from '../components/ui'
-import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, PREVIOUS_BODY_DEPLOYMENT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
+import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
 
 type View = 'overview' | 'summary' | 'trades'
+
+function hasOptionsReplay(s: CatalogStrategy) {
+  return s.backtest_option_shorts || s.backtest_option_pair
+}
 
 /** Settings of the tester, kept in the URL so a link reopens the same report. */
 function useTesterParams(s: CatalogStrategy, account: Account) {
   const [params, setParams] = useSearchParams()
-  const mode = s.backtest_option_shorts && params.get('market') === 'options' ? 'options' : 'spot'
+  const mode = hasOptionsReplay(s) && params.get('market') === 'options' ? 'options' : 'spot'
   const defaultRange = mode === 'options' ? '1W' : DEFAULT_RANGE
   const preset = (params.get('range') ?? (params.get('start') ? 'custom' : defaultRange)) as RangePreset | 'custom'
   const fallback = presetRange(defaultRange)
@@ -50,9 +54,9 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
 
 export default function StrategyTester({ s, account }: { s: CatalogStrategy; account: Account }) {
   const t = useTesterParams(s, account)
-  const buyOnly = s.key === PREVIOUS_BODY_DEPLOYMENT
   const blocked = needsLogin(account)
   const optionsMode = t.mode === 'options'
+  const pairReplay = Boolean(s.backtest_option_pair)
   const canLoadOptions = optionsMode && !blocked && account.broker !== 'paper'
   const chainKey = `${account.id}:${t.symbol}`
   const chain = useLoad(
@@ -76,7 +80,9 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
     <section className="card tester" id="performance">
       <header className="tester-head">
         <h2>Backtest data</h2>
-        <span className="small muted">{optionsMode ? 'NIFTY spot signals priced with historical option premiums.' : `Simulated fills on the broker’s historical ${t.timeframe} candles.`}</span>
+        <span className="small muted">{optionsMode
+          ? pairReplay ? 'Each selected contract trades on its own historical premium candles.' : 'NIFTY spot signals priced with historical option premiums.'
+          : `Simulated fills on the broker’s historical ${t.timeframe} candles.`}</span>
       </header>
       <div className="tester-bar">
         <div className="seg icon-seg" role="group" aria-label="View">
@@ -86,7 +92,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             </button>
           ))}
         </div>
-        {s.backtest_option_shorts && <Seg label="Backtest market" value={t.mode}
+        {hasOptionsReplay(s) && <Seg label="Backtest market" value={t.mode}
           options={[{ value: 'spot', label: 'Spot' }, { value: 'options', label: 'Options' }]}
           onChange={(mode) => t.set({ market: mode === 'options' ? mode : null })} />}
         {s.backtest_symbol ? (
@@ -141,7 +147,8 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
       {perf.loading && !d && ready && (
         <div className="tester-loading muted small">
           {optionsMode
-            ? `Replaying ${shortSymbol(t.symbol)} spot signals and loading option premiums from ${brokerTitle(account.broker)}…`
+            ? pairReplay ? `Loading the selected CE and PE premium history from ${brokerTitle(account.broker)}…`
+              : `Replaying ${shortSymbol(t.symbol)} spot signals and loading option premiums from ${brokerTitle(account.broker)}…`
             : `Pulling 1-minute history for ${shortSymbol(t.symbol)} from ${account.broker === 'paper' ? 'the paper broker' : brokerTitle(account.broker)} and running the strategy on ${t.timeframe}…`}
         </div>
       )}
@@ -154,10 +161,10 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           )}
           <KeyStats d={d} />
           {t.view === 'overview' && <Overview key={t.mode} d={d} s={s} account={account} t={t} options={options} />}
-          {t.view === 'summary' && <Summary d={d} buyOnly={buyOnly} />}
+          {t.view === 'summary' && <Summary d={d} />}
           {t.view === 'trades' && <Trades d={d} />}
           <div className="tiny muted">
-            {shortSymbol(d.symbol)} · {d.timeframe} · {fmtDate(d.data_from)} – {fmtDate(d.data_to)} · {fmtQty(d.candles)} one-minute {d.option_expiry ? 'spot ' : ''}candles · ₹{fmtQty(d.capital)} capital, {d.option_lots ? `${fmtQty(d.option_lots)} lot${d.option_lots === 1 ? '' : 's'} per trade` : d.fixed_quantity ? `${fmtQty(d.fixed_quantity)} units per trade` : `${d.size_pct}% of equity per trade`}
+            {shortSymbol(d.symbol)} · {d.timeframe} · {fmtDate(d.data_from)} – {fmtDate(d.data_to)} · {fmtQty(d.candles)} one-minute {d.option_expiry ? pairReplay ? 'option ' : 'spot ' : ''}candles · ₹{fmtQty(d.capital)} capital, {d.option_lots ? `${fmtQty(d.option_lots)} lot${d.option_lots === 1 ? '' : 's'} per trade` : d.fixed_quantity ? `${fmtQty(d.fixed_quantity)} units per trade` : `${d.size_pct}% of equity per trade`}
             {d.commission_per_unit ? ` · ₹${fmtNum(d.commission_per_unit)} per unit per order` : ''}
             {d.blocked_signals ? ` · ${d.blocked_signals} signals blocked by risk limits` : ''}. {d.assumptions.join('. ')}. Past results don’t guarantee future returns.
           </div>
@@ -501,8 +508,8 @@ function fmtMinutes(m: number | null): string {
   return `${Math.floor(m / 1440)}d ${Math.round((m % 1440) / 60)}h`
 }
 
-function Summary({ d, buyOnly }: { d: Performance; buyOnly: boolean }) {
-  const cols = buyOnly ? [d.summary.long] : [d.summary.all, d.summary.long, d.summary.short]
+function Summary({ d }: { d: Performance }) {
+  const cols = [d.summary.all, d.summary.long, d.summary.short]
   const money = (v: number | null, p?: number | null, sign = false) => (
     <>
       <span className={sign && v ? (v > 0 ? 'pos' : 'neg') : ''}><Money v={v} sign={sign} /></span>
@@ -539,9 +546,9 @@ function Summary({ d, buyOnly }: { d: Performance; buyOnly: boolean }) {
           <thead>
             <tr>
               <th>Metric</th>
-              {!buyOnly && <th className="num">All</th>}
+              <th className="num">All</th>
               <th className="num">Long</th>
-              {!buyOnly && <th className="num">Short</th>}
+              <th className="num">Short</th>
             </tr>
           </thead>
           <tbody>

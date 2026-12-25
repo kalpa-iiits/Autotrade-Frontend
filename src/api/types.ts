@@ -237,7 +237,7 @@ export interface CatalogStrategy {
   rules: StrategyRule[]
   params: StrategyParam[]
   /** Detail-page metadata for the auto pair attached to the manual deployment. */
-  opening_option_details?: Pick<CatalogStrategy, 'description' | 'tags' | 'rules' | 'params'> & { default_lot_size?: number }
+  opening_option_details?: Pick<CatalogStrategy, 'description' | 'tags' | 'rules' | 'params'> & { tester?: CatalogStrategy }
   default_symbol: string | null
   default_timeframe: string
   timeframes: string[]
@@ -258,6 +258,7 @@ export interface CatalogStrategy {
   capital_sizing: boolean
   backtest_fixed_quantity: number | null
   backtest_option_shorts?: boolean
+  backtest_option_pair?: boolean
   /** Retained for compatibility. Gross-only backtests return zero. */
   backtest_commission_per_unit: number
 }

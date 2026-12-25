@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, PREVIOUS_BODY_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -88,13 +88,15 @@ function Library({ account }: { account: Account | null | undefined }) {
 function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: Account | null | undefined; instances: Instance[] | undefined }) {
   const navigate = useNavigate()
   const pairName = openingOptionPairName(s.key)
-  const bodyPair = s.key === PREVIOUS_BODY_DEPLOYMENT
-  const tested = account ? testSymbol(account, s) : null
-  const timeframe = testTimeframe(s)
-  const canTest = !pairName && !!account && !needsLogin(account)
+  const tester = pairName ? s.opening_option_details?.tester : s
+  const tested = account && tester ? testSymbol(account, tester) : null
+  const timeframe = testTimeframe(tester ?? s)
+  const testerKey = tester?.key
+  const fixedQty = tester?.backtest_fixed_quantity
+  const canTest = !!testerKey && !!account && !needsLogin(account)
   const perf = useLoad(
-    () => (canTest && tested ? loadPerformance(s.key, account.id, tested, timeframe, presetRange(DEFAULT_RANGE), undefined, undefined, s.backtest_fixed_quantity) : Promise.resolve(undefined)),
-    [s.key, account?.id, tested, timeframe, canTest],
+    () => (canTest && tested ? loadPerformance(testerKey, account.id, tested, timeframe, presetRange(DEFAULT_RANGE), undefined, undefined, fixedQty) : Promise.resolve(undefined)),
+    [testerKey, account?.id, tested, timeframe, fixedQty, canTest],
   )
   const p = perf.data?.summary.all
   const curve = useMemo(() => [0, ...(perf.data?.trades.map((t) => t.cum_pnl) ?? [])], [perf.data])
@@ -103,9 +105,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
     catalogDeploymentKey(i) === s.key && i.status === 'running',
   ).length
   const report = `/strategies/${s.key}`
-  const description = bodyPair
-    ? 'Selects two NIFTY options 200 points ITM at 09:15 IST. Each leg buys breakouts on its own premium.'
-    : pairName ? 'Auto-selects a NIFTY call and put at 09:20 IST. From 09:23 IST, buy each option on a break above its own 09:22 candle high. After a stop, re-enter on a fresh break above the high once the option trades strictly inside its range. Initial stop 5 premium points below that high. From the entry fill, lock +50 at +75, lock +100 at +140, and target +200. Square off at 15:00 IST.'
+  const description = pairName ? 'Auto-selects a NIFTY call and put at 09:20 IST. From 09:23 IST, buy each option on a break above its own 09:22 candle high. After a stop, re-enter on a fresh break above the high once the option trades strictly inside its range. Initial stop 5 premium points below that high. From the entry fill, lock +50 at +75, lock +100 at +140, and target +200. Square off at 15:00 IST.'
     : s.description
   const tags = pairName ? ['NIFTY Options', 'Buy only', 'Live ticks'] : s.tags
   return (
@@ -122,7 +122,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
       </div>
       <div className="library-stats">
         <div className="between">
-          <span className="caps tiny">{bodyPair ? 'NIFTY CE + PE · 09:15 IST' : pairName ? 'Backtest · NIFTY CE + PE · 1s' : `Backtest · ${DEFAULT_RANGE} · ${tested ? shortSymbol(tested) : 'NIFTY 50'} · ${timeframe}`}</span>
+          <span className="caps tiny">{tester ? `Backtest · ${DEFAULT_RANGE} · ${tested ? shortSymbol(tested) : 'NIFTY 50'} · ${timeframe}` : 'Backtest · Spot + Options'}</span>
         </div>
         {p ? (
           <div className="library-figures">
@@ -136,12 +136,12 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
           </div>
         ) : (
           <div className="small muted">
-            {bodyPair ? 'Select the candle timeframe when arming the pair.' : pairName ? 'Replay requires one-second history for both option contracts.' : !account ? 'Add a broker account to backtest it.' : !canTest ? 'Log in to the broker to backtest it.' : perf.error ? `Couldn’t backtest: ${perf.error}` : 'Backtesting…'}
+            {!tester ? 'Replay the NIFTY index or the selected CE and PE premiums.' : !account ? 'Add a broker account to backtest it.' : !canTest ? 'Log in to the broker to backtest it.' : perf.error ? `Couldn’t backtest: ${perf.error}` : 'Backtesting…'}
           </div>
         )}
       </div>
       <Link to={report} className="library-go" onClick={(e) => e.stopPropagation()}>
-        <span>{pairName ? 'See strategy details' : 'See performance report'}</span>
+        <span>{tester ? 'See performance report' : 'See strategy details'}</span>
         <Icon name="arrow" size={16} />
       </Link>
     </section>
@@ -445,8 +445,7 @@ function InstanceCard({
           </span>
           {!auto?.retired && <Switch on={enabled} label={auto ? (enabled ? 'Disarm' : 'Arm') : (enabled ? 'Stop' : 'Start')} onChange={toggle} disabled={busy || (!enabled && (!stopped || (!auto && blocked)))} />}
         </div>
-        {auto && enabled && <span className="small muted">{auto.status ?? (deploymentKey === PREVIOUS_BODY_DEPLOYMENT
-          ? isRunning ? 'Trading selected contract' : 'Waiting for 09:15 selection' : 'Waiting for 09:20 selection')}</span>}
+        {auto && enabled && <span className="small muted">{auto.status ?? 'Waiting for 09:20 selection'}</span>}
         <div style={{ textAlign: 'right' }}>
           <div className="small muted">Today</div>
           <Pnl value={todayPnl ?? null} className="figure md" />

@@ -56,10 +56,10 @@ it('selects the broker option symbol from the tester search results', async () =
   await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(symbol))
 })
 
-it('shows only the long column for Previous Body Breakout performance', async () => {
+it('shows both sides of strategy performance', async () => {
   const account = { id: 1, broker: 'fyers' } as Account
   const strategy = {
-    key: 'previous-body-breakout', default_timeframe: '1m', timeframes: ['1m'],
+    key: 'two-way-performance-test', default_timeframe: '1m', timeframes: ['1m'],
   } as CatalogStrategy
   const emptyStats = { trades: 0, wins: 0, profit_factor: null } as TesterStats
   const report: Performance = {
@@ -74,7 +74,7 @@ it('shows only the long column for Previous Body Breakout performance', async ()
   render(<MemoryRouter initialEntries={['/?view=summary']}><StrategyTester s={strategy} account={account} /></MemoryRouter>)
 
   expect(await screen.findByRole('columnheader', { name: 'Long' })).toBeInTheDocument()
-  expect(screen.queryByRole('columnheader', { name: 'Short' })).not.toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: 'Short' })).toBeInTheDocument()
 })
 
 it.each([

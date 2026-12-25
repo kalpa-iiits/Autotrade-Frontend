@@ -5,21 +5,14 @@ import { istDay } from './components/ui'
 
 export const DEFAULT_CAPITAL = 500_000
 export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futures-1pt'
-export const PREVIOUS_BODY_DEPLOYMENT = 'previous-body-breakout'
 const OPENING_OPTION_PAIR_DEPLOYMENT = 'nifty-open-reference-futures-1pt-tp50'
 
 export function openingOptionPairName(key: string): string | undefined {
-  if (key === PREVIOUS_BODY_DEPLOYMENT) return 'Previous Body Breakout · Auto CE + PE'
   return key === OPENING_OPTION_PAIR_DEPLOYMENT ? 'NIFTY 09:22 Crossover Arm' : undefined
 }
 
 export function isOpeningReferenceDerivatives(key: string): boolean {
   return key === OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT || key === OPENING_OPTION_PAIR_DEPLOYMENT
-}
-
-export function isNseOption(symbol: string): boolean {
-  return /^(?:NSE|NFO):.+\d(?:CE|PE)$/.test(symbol) ||
-    /^NFO:[A-Z0-9&_-]+\d{2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2}[CP]\d+(?:\.\d+)?$/.test(symbol)
 }
 
 export function catalogDeploymentKey(inst: Pick<Instance, 'deployment_key' | 'opening_option'>): string {

@@ -2,13 +2,13 @@ import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { brokerTitle, useCurrentAccount } from '../accounts'
 import { api, errorMessage, unwrap } from '../api/client'
-import type { Account, CatalogStrategy, Instance, InstrumentSuggestion, RuleKind } from '../api/types'
+import type { Account, CatalogStrategy, Instance, RuleKind } from '../api/types'
 import { Icon, type IconName } from '../components/icons'
 import { Page } from '../components/Page'
-import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, fmtQty, shortSymbol, symbolKind, useLoad } from '../components/ui'
+import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, PREVIOUS_BODY_DEPLOYMENT, catalogDeploymentKey, isNseOption, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -28,7 +28,6 @@ export default function StrategyDetail() {
   const account = useCurrentAccount()
   const item = useLoad(() => unwrap<CatalogStrategy>(api.GET('/api/strategies/catalog/{key}', { params: { path: { key } } })), [key])
   const pairName = params.get('mode') === 'manual' ? undefined : openingOptionPairName(key)
-  const bodyPair = key === PREVIOUS_BODY_DEPLOYMENT && !!pairName
   const autoDetails = pairName ? item.data?.opening_option_details : undefined
   const quoteBroker = account?.broker === 'arrow' ? 'Arrow' : account?.broker === 'fyers' ? 'FYERS' : null
   const s = item.data && autoDetails ? {
@@ -42,6 +41,7 @@ export default function StrategyDetail() {
   } : item.data
   const deploymentMode = s ? deploymentPanelMode(s, account) : 'none'
   const showDetails = !pairName || !!autoDetails
+  const tester = pairName ? autoDetails?.tester : s
 
   return (
     <Page
@@ -62,12 +62,12 @@ export default function StrategyDetail() {
           {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
           {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
           {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${pairName ? 'auto' : 'manual'}`} s={s} account={account} pairName={pairName} />}
-          {pairName && !bodyPair && (
+          {pairName && (!account || !tester) && (
             <Suspense fallback={<Card title="Backtest data">Loading the NIFTY spot replay…</Card>}>
               <NiftySpotBacktest />
             </Suspense>
           )}
-          {(!pairName || bodyPair) && account && <StrategyTester key={`tester-${account.id}-${s.key}`} s={s} account={account} />}
+          {tester && account && <StrategyTester key={`tester-${account.id}-${tester.key}`} s={tester} account={account} />}
           {!account && <NeedAccount />}
           {showDetails && (
             <div className="split even" style={{ alignItems: 'start' }}>
@@ -78,8 +78,8 @@ export default function StrategyDetail() {
           {pairName && (
             <Card title="Manual single-contract strategies">
               <div className="row" style={{ gap: 16 }}>
-                <Link to={`/strategies/${s.key}?mode=manual`}>{bodyPair ? 'Two-way stop reversal' : '50-point target'}</Link>
-                {!bodyPair && <Link to={`/strategies/${OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT}`}>100-point target</Link>}
+                <Link to={`/strategies/${s.key}?mode=manual`}>50-point target</Link>
+                <Link to={`/strategies/${OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT}`}>100-point target</Link>
               </div>
             </Card>
           )}
@@ -233,22 +233,13 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
     pairName ? i.opening_option && catalogDeploymentKey(i) === s.key : i.deployment_key === s.key,
   )
   const [symbol, setSymbol] = useState(mine.find((i) => !i.opening_option)?.symbol ?? s.default_symbol ?? '')
-  const [selectedInstrument, setSelectedInstrument] = useState<InstrumentSuggestion>()
   const requestedTimeframe = params.get('tf')
   const [timeframe, setTimeframe] = useState(requestedTimeframe && s.timeframes.includes(requestedTimeframe) ? requestedTimeframe : s.default_timeframe)
   const [sizing, setSizing] = useState<SizingDraft>(sizingDraft())
-  const [pairTimeframe, setPairTimeframe] = useState<string>()
   const [openingQuantity, setOpeningQuantity] = useState<Partial<Record<OptionSide, string>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
-  const bodyBreakout = s.key === PREVIOUS_BODY_DEPLOYMENT
-  const bodyOption = bodyBreakout && isNseOption(symbol.trim())
-  const optionLot = bodyOption && selectedInstrument?.symbol === symbol.trim() && selectedInstrument.lot_size
-    ? selectedInstrument.lot_size : undefined
-  const invalidOptionQuantity = Boolean(optionLot && sizing.qty && (Number(sizing.qty) < optionLot || Number(sizing.qty) % optionLot !== 0))
-  const selectedPairTimeframe = pairTimeframe ?? mine[0]?.timeframe ?? timeframe
-
   function autoLeg(side: OptionSide) {
     return mine.find((i) => i.opening_option?.side === side)
   }
@@ -273,9 +264,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
     e.preventDefault()
     if (!pairName || !validOpeningQuantity || !strategies.data) return
     const quantities = OPTION_SIDES.map((side) => `${side} ${quantityValue(side) ? `${quantityValue(side)} units` : 'one exchange lot'}`)
-    const selection = bodyBreakout
-      ? `The pair is selected from the 09:15 IST NIFTY open. Each leg buys breakouts on its own ${selectedPairTimeframe} option candles.`
-      : 'The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high.'
+    const selection = 'The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high.'
     if (!window.confirm(`Arm ${pairName} on ${account.label}? ${selection} ${quantities.join(', ')} per trade.`)) return
     setBusy(true)
     setError(null)
@@ -284,11 +273,10 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
       await unwrap(api.POST('/api/strategies/opening-option-pair', { body: {
         account_id: account.id,
         deployment_key: s.key,
-        timeframe: bodyBreakout ? selectedPairTimeframe : undefined,
         ce_quantity: openingQuantity.CE === undefined ? undefined : (Number(openingQuantity.CE) || null),
         pe_quantity: openingQuantity.PE === undefined ? undefined : (Number(openingQuantity.PE) || null),
       } }))
-      setNote(`CE and PE are armed for the ${bodyBreakout ? '09:15' : '09:20'} IST selection. Manage each leg in My strategies.`)
+      setNote(`CE and PE are armed for the 09:20 IST selection. Manage each leg in My strategies.`)
       reload()
     } catch (err) {
       setError(errorMessage(err))
@@ -299,7 +287,6 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (invalidOptionQuantity) return
     setBusy(true)
     setError(null)
     setNote(null)
@@ -336,10 +323,9 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
             <label className="field grow" style={{ minWidth: 220 }}>
               Instrument
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
-                onExactMatch={bodyBreakout ? setSelectedInstrument : undefined}
                 listId={`deploy-instruments-${s.key}`}
-                includeOptions={referenceDerivatives || bodyBreakout}
-                includeFutures={referenceDerivatives || bodyBreakout} derivativesOnly={referenceDerivatives}
+                includeOptions={referenceDerivatives}
+                includeFutures={referenceDerivatives} derivativesOnly={referenceDerivatives}
                 placeholder={referenceDerivatives ? 'Search futures or options' : undefined} />
               {symbol && <span className="field-note">{symbolKind(symbol)}</span>}
               {referenceDerivatives && <span className="field-note">The reference is the selected contract’s 100-period EMA on completed one-minute candles. Start before 09:20 IST.</span>}
@@ -349,44 +335,31 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
               <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={s.timeframes.map((t) => ({ value: t, label: t }))} />
             </div>
           </div>
-          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives || bodyOption} lotSize={optionLot} />
+          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives} />
           <div className="deploy-submit">
-            <button type="submit" className="primary" disabled={busy || !symbol.trim() || invalidOptionQuantity || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
+            <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
         </form>}
         {pairName && account.broker !== 'fyers' && account.broker !== 'arrow' && <p className="small muted">Choose a FYERS or Arrow account to arm the auto pair.</p>}
         {pairName && (account.broker === 'fyers' || account.broker === 'arrow') && (
           <form className="stack tight" onSubmit={armPair}>
-            {bodyBreakout && <div className="stack" style={{ gap: 6 }}>
-              <span className="small muted">Option candle timeframe</span>
-              <Seg label="Option candle timeframe" mono value={selectedPairTimeframe} onChange={setPairTimeframe}
-                options={s.timeframes.map((t) => ({ value: t, label: t }))} />
-            </div>}
             <div className="row" style={{ gap: 16 }}>
               {OPTION_SIDES.map((side) => {
                 const step = quantityStep(side)
-                const lotSize = bodyBreakout ? (step > 1 ? step : s.opening_option_details?.default_lot_size) : undefined
-                const value = quantityValue(side)
-                const lots = lotSize ? Number(value) / lotSize : 0
-                const displayLots = lots > 0 && Number.isInteger(lots) ? lots : 1
                 return (
                   <div key={side} className="stack" style={{ gap: 6 }}>
                     <label className="field">
                       {side} units per trade
                       <input className="mono" type="number" min={step} max={maxQuantity} step={step}
-                        placeholder={lotSize ? `e.g. ${fmtQty(lotSize)}` : bodyBreakout ? 'Units' : 'One exchange lot'} value={value}
+                        placeholder="One exchange lot" value={quantityValue(side)}
                         onChange={(e) => setOpeningQuantity((old) => ({ ...old, [side]: e.target.value }))} />
                     </label>
-                    {lotSize && <span className="field-note">
-                      {fmtQty(lotSize * displayLots)} units = {fmtQty(displayLots)} {displayLots === 1 ? 'lot' : 'lots'}
-                    </span>}
                   </div>
                 )
               })}
             </div>
             <span className="field-note">
-              {bodyBreakout ? 'A blank field uses one lot. Lot size is confirmed when each option is selected.'
-                : 'Enter units in whole exchange lots. A blank field uses one exchange lot.'}
+              Enter units in whole exchange lots. A blank field uses one exchange lot.
             </span>
             <div><button type="submit" disabled={busy || !strategies.data || !validOpeningQuantity}>Arm Auto CE + PE</button></div>
           </form>
