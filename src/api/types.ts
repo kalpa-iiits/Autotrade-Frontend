@@ -144,6 +144,7 @@ export interface Instance {
   status: InstanceStatus
   /** Whether the instance is active, including while a broker audit is retried. */
   active?: boolean
+  green_option_arm_units?: { ce?: number | null; pe?: number | null }
   opening_option?: {
     side: 'CE' | 'PE'
     deployment_key?: string
@@ -238,6 +239,7 @@ export interface CatalogStrategy {
   params: StrategyParam[]
   /** Detail-page metadata for the auto pair attached to the manual deployment. */
   opening_option_details?: Pick<CatalogStrategy, 'description' | 'tags' | 'rules' | 'params'> & { tester?: CatalogStrategy }
+  green_option_arm?: { key: string; brokers: string[]; max_units: number; rules: StrategyRule[] }
   default_symbol: string | null
   default_timeframe: string
   timeframes: string[]
@@ -257,9 +259,13 @@ export interface CatalogStrategy {
   /** False when it can only be sized by fixed quantity (e.g. it trades option lots). */
   capital_sizing: boolean
   backtest_fixed_quantity: number | null
+  execution_quantity_locked?: boolean
+  backtest_quantity_locked?: boolean
+  backtest_fixed_size_only?: boolean
   backtest_option_shorts?: boolean
   backtest_option_pair?: boolean
-  /** Retained for compatibility. Gross-only backtests return zero. */
+  backtest_option_note?: string | null
+  /** Modeled commission per unit per order. */
   backtest_commission_per_unit: number
 }
 
@@ -310,7 +316,15 @@ export interface BacktestTrade {
   cum_pnl: number
   entry_reason: string | null
   exit_reason: string | null
-  option?: { symbol: string; kind: 'CE' | 'PE'; strike: number; expiry: string; lot: number }
+  option?: {
+    symbol: string
+    kind: 'CE' | 'PE'
+    strike: number
+    expiry: string
+    lot: number
+    spot_entry_price?: number
+    atm_strike?: number
+  }
 }
 
 /** GET /api/strategies/catalog/{key}/performance: the strategy tester on one timeframe and range. */
@@ -324,8 +338,9 @@ export interface Performance {
   fixed_quantity: number | null
   option_expiry?: string | null
   option_lots?: number | null
-  /** Nonzero only when served by an older backend with modeled commission. */
+  /** Modeled commission per unit per order. */
   commission_per_unit: number
+  pnl_basis?: 'gross' | 'net'
   start: string
   end: string
   data_from: string
@@ -373,6 +388,8 @@ export interface LatencySummary {
   measured_signals: number
   submit: LatencyMetric
   tick_to_dispatch?: LatencyMetric
+  decision_to_arrow_sdk?: LatencyMetric | null
+  arrow_sdk_within_1ms?: number | null
   acknowledgement: LatencyMetric
   fill: LatencyMetric
 }

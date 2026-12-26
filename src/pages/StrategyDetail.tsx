@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { brokerTitle, useCurrentAccount } from '../accounts'
+import { brokerTitle, needsLogin, useCurrentAccount } from '../accounts'
 import { api, errorMessage, unwrap } from '../api/client'
 import type { Account, CatalogStrategy, Instance, RuleKind } from '../api/types'
 import { Icon, type IconName } from '../components/icons'
@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { NIFTY_GREEN_CANDLE_ARM, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -39,7 +39,13 @@ export default function StrategyDetail() {
         condition.replace(/fresh (?:FYERS|streaming) quote/, `fresh ${quoteBroker} quote`)),
     })) : autoDetails.rules,
   } : item.data
-  const deploymentMode = s ? deploymentPanelMode(s, account) : 'none'
+  const greenArm = s?.green_option_arm
+  const liveOptions = Boolean(account && greenArm?.brokers.includes(account.broker))
+  const deploymentMode = liveOptions ? 'deploy' : s ? deploymentPanelMode(s, account) : 'none'
+  const details = liveOptions && s && greenArm ? {
+    ...s, tags: ['NIFTY Options', 'Long only'], rules: greenArm.rules,
+    description: 'Buy one ITM NIFTY call or put on its own green candle signal.',
+  } : s
   const showDetails = !pairName || !!autoDetails
   const tester = pairName ? autoDetails?.tester : s
 
@@ -52,7 +58,7 @@ export default function StrategyDetail() {
           <span className="mono">{pairName ?? s?.label ?? key}</span>
         </span>
       }
-      sub={s && showDetails ? <Intro s={s} /> : undefined}
+      sub={details && showDetails ? <Intro s={details} /> : undefined}
       band
     >
       <ErrorBox error={item.error} />
@@ -60,8 +66,8 @@ export default function StrategyDetail() {
       {s && (
         <>
           {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
-          {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} />}
-          {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${pairName ? 'auto' : 'manual'}`} s={s} account={account} pairName={pairName} />}
+          {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} arm={s.key === NIFTY_GREEN_CANDLE_ARM} />}
+          {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${pairName ? 'auto' : 'manual'}`} s={s} account={account} pairName={pairName} liveOptions={liveOptions} />}
           {pairName && (!account || !tester) && (
             <Suspense fallback={<Card title="Backtest data">Loading the NIFTY spot replay…</Card>}>
               <NiftySpotBacktest />
@@ -69,9 +75,9 @@ export default function StrategyDetail() {
           )}
           {tester && account && <StrategyTester key={`tester-${account.id}-${tester.key}`} s={tester} account={account} />}
           {!account && <NeedAccount />}
-          {showDetails && (
+          {showDetails && details && (
             <div className="split even" style={{ alignItems: 'start' }}>
-              <Rules s={s} />
+              <Rules s={details} />
               <Params s={s} showTitles={!!pairName} />
             </div>
           )}
@@ -198,7 +204,7 @@ export function BacktestOnlyPanel({ s }: { s: CatalogStrategy }) {
   )
 }
 
-export function PaperOnlyPanel({ account }: { account: Account | null }) {
+export function PaperOnlyPanel({ account, arm = false }: { account: Account | null; arm?: boolean }) {
   const selected = account && account.broker !== 'paper'
     ? `${account.label} is a live ${brokerTitle(account.broker)} account.`
     : 'No paper account is selected.'
@@ -211,7 +217,7 @@ export function PaperOnlyPanel({ account }: { account: Account | null }) {
           account, so it cannot place real-money orders.
         </p>
       </div>
-      <Note tone="warn">Create or select a paper account, then return here to add the strategy stopped.</Note>
+      <Note tone="warn">Create or select a paper account, then return here to {arm ? 'arm the strategy' : 'add the strategy stopped'}.</Note>
       <div>
         <Link to="/accounts">
           <button type="button" className="primary">Open broker accounts</button>
@@ -224,13 +230,17 @@ export function PaperOnlyPanel({ account }: { account: Account | null }) {
 const OPTION_SIDES = ['CE', 'PE'] as const
 type OptionSide = typeof OPTION_SIDES[number]
 
-function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Account; pairName?: string }) {
+function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy; account: Account; pairName?: string; liveOptions: boolean }) {
   const { strategies, reload } = useSummary()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
+  const spotArm = s.key === NIFTY_GREEN_CANDLE_ARM && account.broker === 'paper'
+  const optionArm = liveOptions ? s.green_option_arm : undefined
+  const autoPair = Boolean(pairName || optionArm)
   const mine = (strategies.data?.strategies ?? []).filter((i) =>
-    pairName ? i.opening_option && catalogDeploymentKey(i) === s.key : i.deployment_key === s.key,
+    optionArm ? i.deployment_key === optionArm.key
+      : pairName ? i.opening_option && catalogDeploymentKey(i) === s.key : i.deployment_key === s.key,
   )
   const [symbol, setSymbol] = useState(mine.find((i) => !i.opening_option)?.symbol ?? s.default_symbol ?? '')
   const requestedTimeframe = params.get('tf')
@@ -240,11 +250,19 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const spotInstance = mine.find((i) => i.status !== 'archived' && i.symbol === s.default_symbol && i.timeframe === s.default_timeframe)
+  const armed = spotInstance?.status === 'running'
+  const liveArm = optionArm ? mine.find((i) => i.status !== 'archived') : undefined
+  const liveArmed = Boolean(liveArm?.active || liveArm?.status === 'running')
   function autoLeg(side: OptionSide) {
     return mine.find((i) => i.opening_option?.side === side)
   }
 
   function quantityValue(side: OptionSide) {
+    if (optionArm) {
+      const saved = liveArm?.green_option_arm_units?.[side === 'CE' ? 'ce' : 'pe']
+      return openingQuantity[side] ?? (saved == null ? '' : String(saved))
+    }
     return openingQuantity[side] ?? openingQuantityValue(autoLeg(side))
   }
 
@@ -253,7 +271,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
     return leg?.status === 'running' ? Math.max(1, leg.lot_size) : 1
   }
 
-  const maxQuantity = Math.min(s.max_order_qty, s.max_position)
+  const maxQuantity = optionArm?.max_units ?? Math.min(s.max_order_qty, s.max_position)
   const validOpeningQuantity = OPTION_SIDES.every((side) => {
     const value = quantityValue(side)
     const units = Number(value)
@@ -262,21 +280,25 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
 
   async function armPair(e: FormEvent) {
     e.preventDefault()
-    if (!pairName || !validOpeningQuantity || !strategies.data) return
+    const name = optionArm ? s.label : pairName
+    if (!name || !validOpeningQuantity || !strategies.data || liveArmed || needsLogin(account)) return
     const quantities = OPTION_SIDES.map((side) => `${side} ${quantityValue(side) ? `${quantityValue(side)} units` : 'one exchange lot'}`)
-    const selection = 'The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high.'
-    if (!window.confirm(`Arm ${pairName} on ${account.label}? ${selection} ${quantities.join(', ')} per trade.`)) return
+    const selection = optionArm
+      ? 'This enables live option orders. Entries start at 09:25 IST, with one position across both legs.'
+      : 'The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high.'
+    if (!window.confirm(`Arm ${name} on ${account.label}? ${selection} ${quantities.join(', ')} per trade.`)) return
     setBusy(true)
     setError(null)
     setNote(null)
     try {
       await unwrap(api.POST('/api/strategies/opening-option-pair', { body: {
         account_id: account.id,
-        deployment_key: s.key,
+        deployment_key: optionArm?.key ?? s.key,
         ce_quantity: openingQuantity.CE === undefined ? undefined : (Number(openingQuantity.CE) || null),
         pe_quantity: openingQuantity.PE === undefined ? undefined : (Number(openingQuantity.PE) || null),
       } }))
-      setNote(`CE and PE are armed for the 09:20 IST selection. Manage each leg in My strategies.`)
+      setNote(optionArm ? 'CE + PE is armed. Monitor the shared position in My strategies.'
+        : 'CE and PE are armed for the 09:20 IST selection. Manage each leg in My strategies.')
       reload()
     } catch (err) {
       setError(errorMessage(err))
@@ -303,12 +325,32 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
     }
   }
 
+  async function armSpot(e: FormEvent) {
+    e.preventDefault()
+    if (!spotArm || busy || armed || !strategies.data || !s.default_symbol) return
+    setBusy(true)
+    setError(null)
+    setNote(null)
+    try {
+      const instance = spotInstance ?? await unwrap<Instance>(api.POST('/api/strategies', { body: {
+        account_id: account.id, deployment_key: s.key, symbol: s.default_symbol, timeframe: s.default_timeframe,
+      } }))
+      await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/start', { params: { path: { instance_id: instance.id } } }))
+      setNote('NIFTY spot is armed for paper trading. Manage it in My strategies.')
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      reload()
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="split">
       <section className="card stack" id="deploy">
         <div>
           <h2 style={{ fontSize: 17 }}>Deploy on {account.label}</h2>
-          {!pairName && <p className="small muted" style={{ marginTop: 4 }}>
+          {!autoPair && !spotArm && <p className="small muted" style={{ marginTop: 4 }}>
             Added stopped. Once started, it places {s.paper_only ? 'simulated paper orders' : 'real orders'} on this account.
           </p>}
         </div>
@@ -318,7 +360,13 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
             INR 1 crore paper cash to allow the full 325-unit simulated exposure.
           </Note>
         )}
-        {!pairName && <form className="stack" onSubmit={submit}>
+        {spotArm && <form className="stack tight" onSubmit={armSpot}>
+          <p className="small muted">NIFTY 50 spot · 1 minute · {s.quantity} paper unit per trade. Entries start at 09:25 IST.</p>
+          <div><button type="submit" className="primary" disabled={busy || armed || !strategies.data || !s.default_symbol}>
+            {armed ? 'Armed' : busy ? 'Arming…' : 'Arm paper strategy'}
+          </button></div>
+        </form>}
+        {!autoPair && !spotArm && <form className="stack" onSubmit={submit}>
           <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
             <label className="field grow" style={{ minWidth: 220 }}>
               Instrument
@@ -335,13 +383,14 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
               <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={s.timeframes.map((t) => ({ value: t, label: t }))} />
             </div>
           </div>
-          <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives} />
+          {s.execution_quantity_locked ? <span className="small">{s.quantity} fixed {s.quantity === 1 ? 'unit' : 'units'} per trade</span>
+            : <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives} />}
           <div className="deploy-submit">
             <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
         </form>}
         {pairName && account.broker !== 'fyers' && account.broker !== 'arrow' && <p className="small muted">Choose a FYERS or Arrow account to arm the auto pair.</p>}
-        {pairName && (account.broker === 'fyers' || account.broker === 'arrow') && (
+        {autoPair && (account.broker === 'fyers' || account.broker === 'arrow') && (
           <form className="stack tight" onSubmit={armPair}>
             <div className="row" style={{ gap: 16 }}>
               {OPTION_SIDES.map((side) => {
@@ -351,7 +400,7 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
                     <label className="field">
                       {side} units per trade
                       <input className="mono" type="number" min={step} max={maxQuantity} step={step}
-                        placeholder="One exchange lot" value={quantityValue(side)}
+                        placeholder="One exchange lot" value={quantityValue(side)} disabled={Boolean(optionArm && liveArmed)}
                         onChange={(e) => setOpeningQuantity((old) => ({ ...old, [side]: e.target.value }))} />
                     </label>
                   </div>
@@ -361,7 +410,11 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
             <span className="field-note">
               Enter units in whole exchange lots. A blank field uses one exchange lot.
             </span>
-            <div><button type="submit" disabled={busy || !strategies.data || !validOpeningQuantity}>Arm Auto CE + PE</button></div>
+            {optionArm && <span className="field-note">One live position at a time. The app manages exits and squares off at 15:19 IST.</span>}
+            {optionArm && needsLogin(account) && <Link className="small" to="/accounts">Log in to {brokerTitle(account.broker)} to arm</Link>}
+            <div><button type="submit" disabled={busy || !strategies.data || !validOpeningQuantity || liveArmed || Boolean(optionArm && needsLogin(account))}>
+              {liveArmed ? 'Armed' : busy ? 'Arming…' : 'Arm Auto CE + PE'}
+            </button></div>
           </form>
         )}
         <ErrorBox error={error} />
@@ -376,9 +429,9 @@ function DeployPanel({ s, account, pairName }: { s: CatalogStrategy; account: Ac
               <button key={i.id} className="list-row instance-row" onClick={() => navigate('/my-strategies')}>
                 <span className={`dot ${i.status === 'running' ? 'good' : i.status === 'error' ? 'bad' : ''}`} />
                 <span className="mono grow ellipsis" style={{ textAlign: 'left' }}>
-                  {i.opening_option ? `${i.opening_option.side} · ${i.opening_option.selected_on ? shortSymbol(i.symbol) : 'Pending selection'}` : `${shortSymbol(i.symbol)} · ${i.timeframe}`}
+                  {optionArm ? 'NIFTY CE + PE · 1m' : i.opening_option ? `${i.opening_option.side} · ${i.opening_option.selected_on ? shortSymbol(i.symbol) : 'Pending selection'}` : `${shortSymbol(i.symbol)} · ${i.timeframe}`}
                 </span>
-                <span className="small muted">{i.opening_option?.armed && i.status === 'stopped' ? 'Armed' : i.status}</span>
+                <span className="small muted">{((spotArm || optionArm) && i.status === 'running') || (i.opening_option?.armed && i.status === 'stopped') ? 'Armed' : i.status}</span>
                 <Icon name="arrow" size={14} className="muted" />
               </button>
             ))}

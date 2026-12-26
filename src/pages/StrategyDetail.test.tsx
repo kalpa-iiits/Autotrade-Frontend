@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import type { Account, CatalogStrategy } from '../api/types'
+import type { Account, CatalogStrategy, Performance, TesterStats } from '../api/types'
 import { api } from '../api/client'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { loadPerformance, searchInstruments } from '../strategies'
@@ -109,12 +109,161 @@ describe('strategy deployment access', () => {
     expect(deploymentPanelMode({ backtest_only: false, paper_only: false }, live)).toBe('deploy')
   })
 
+  it.each(['paper', 'fyers'])('shows Spot and Options for the green-candle strategy on %s', async (broker) => {
+    selectedBroker.name = broker
+    const key = 'nifty-red-candle-short'
+    const catalog: CatalogStrategy = {
+      key, label: 'NIFTY 09:25 Green-Candle Arm', strategy: 'nifty_red_candle_short',
+      description: 'Buy NIFTY after a green candle.',
+      tags: [], rules: [], params: [], paper_only: true, backtest_only: false, default_timeframe: '1m',
+      timeframes: ['1m'], default_symbol: 'NSE:NIFTY50-INDEX', backtest_symbol: 'NSE:NIFTY50-INDEX',
+      quantity: 1, max_order_qty: 1, max_position: 1, max_orders_per_day: 1_000, capital_sizing: false,
+      backtest_fixed_quantity: 65, execution_quantity_locked: true, backtest_fixed_size_only: true,
+      backtest_option_shorts: true,
+      backtest_option_note: 'Buy NIFTY calls or puts 200 strike points ITM on option-chart signals from 09:25 IST.',
+      backtest_initial_capital: null,
+      backtest_note: null, backtest_commission_per_unit: 0.25,
+    }
+    const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
+    const stats = { trades: 0, wins: 0, win_rate: null, net_pnl: 123.45, net_pnl_pct: 0.02,
+      profit_factor: null, max_drawdown: 0, max_drawdown_pct: 0 } as TesterStats
+    const report: Performance = {
+      deployment_key: key, symbol: 'NSE:NIFTY50-INDEX', timeframe: '1m',
+      capital: 500000, size_pct: 100, fixed_quantity: 65, commission_per_unit: 0.25, pnl_basis: 'gross',
+      start: '2026-12-01', end: '2026-12-24', data_from: '2026-12-01T09:15:00+05:30',
+      data_to: '2026-12-24T15:29:00+05:30', candles: 6750, blocked_signals: 0,
+      assumptions: [], generated_at: '2026-12-24T15:30:00+05:30',
+      summary: { all: stats, long: stats, short: stats }, trades: [], buy_hold: [],
+    }
+    vi.mocked(loadPerformance).mockReset().mockImplementation(async (...args) => {
+      const options = args[8]
+      if (!options) return report
+      return {
+        ...report, ...options, trades: [{
+          number: 1, direction: 'LONG', quantity: 65,
+          entry_at: '2026-12-24T15:18:00+05:30', entry_price: 161.45, entry_reason: 'Green candle',
+          exit_at: '2026-12-24T15:30:00+05:30', exit_price: 165.70, exit_reason: 'Session close',
+          notional: 10494.25, pnl: 276.25, return_pct: 2.63, run_up: 312, drawdown: 198.25,
+          commission: 0, cum_pnl: 276.25,
+          option: {
+            symbol: 'NFO:NIFTY2710525450PE', kind: 'PE', strike: 25450, expiry: options.option_expiry,
+            lot: 65, spot_entry_price: 25263.50, atm_strike: 25250,
+          },
+        }],
+      }
+    })
+    vi.mocked(searchInstruments).mockResolvedValue([])
+    try {
+      render(<MemoryRouter initialEntries={[`/strategies/${key}`]}>
+        <Routes><Route path="/strategies/:key" element={<StrategyDetail />} /></Routes>
+      </MemoryRouter>)
+
+      expect(await screen.findByRole('img', { name: 'Performance chart for 0 trades' })).toBeInTheDocument()
+      expect(screen.getByText('+123.45')).toBeInTheDocument()
+      expect(screen.getByText('Gross P&L')).toBeInTheDocument()
+      expect(screen.getByLabelText('Instrument')).toHaveTextContent('NSE:NIFTY50-INDEX')
+      expect(screen.getByRole('button', { name: 'Spot' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.queryByRole('button', { name: 'Saved 2026 replay' })).not.toBeInTheDocument()
+      expect(loadPerformance).toHaveBeenCalledWith(
+        key, 1, 'NSE:NIFTY50-INDEX', '1m', expect.anything(), 500000, 100, 65, undefined,
+      )
+      fireEvent.click(screen.getByTitle('Initial capital and order size'))
+      const units = screen.getByRole('textbox', { name: 'Units per trade' })
+      expect(units).toHaveValue('65')
+      fireEvent.change(units, { target: { value: '2' } })
+      fireEvent.change(screen.getByRole('textbox', { name: 'Initial capital' }), { target: { value: '1000000' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+      fireEvent.click(screen.getByTitle('Date range'))
+      expect(screen.getByRole('button', { name: /Last 12 months/ })).toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-01' } })
+      fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-24' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+      await waitFor(() => expect(loadPerformance).toHaveBeenCalledWith(
+        key, 1, 'NSE:NIFTY50-INDEX', '1m',
+        { start: '2026-12-01', end: '2026-12-24' }, 1_000_000, 100, 2, undefined,
+      ))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+      expect(screen.getByRole('button', { name: 'Options' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText(/Buy NIFTY calls or puts 200 strike points ITM.*09:25 IST/)).toBeInTheDocument()
+      if (broker === 'paper') {
+        expect(screen.getByText(/account to load listed expiries and premium history/)).toBeInTheDocument()
+        expect(screen.queryByRole('combobox', { name: 'Option expiry' })).not.toBeInTheDocument()
+        const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: { id: 42, status: 'running' }, response: new Response() })
+        try {
+          fireEvent.click(screen.getByRole('button', { name: 'Arm paper strategy' }))
+          expect(await screen.findByText(/armed for paper trading/)).toBeInTheDocument()
+          expect(post).toHaveBeenNthCalledWith(1, '/api/strategies', { body: {
+            account_id: 1, deployment_key: key, symbol: 'NSE:NIFTY50-INDEX', timeframe: '1m',
+          } })
+          expect(post).toHaveBeenNthCalledWith(2, '/api/strategies/{instance_id}/start', { params: { path: { instance_id: 42 } } })
+        } finally {
+          post.mockRestore()
+        }
+      } else {
+        expect(screen.queryByRole('button', { name: 'Arm paper strategy' })).not.toBeInTheDocument()
+        const expiry = await screen.findByRole('combobox', { name: 'Option expiry' })
+        await screen.findByRole('option', { name: /5 Jan 2027/ })
+        fireEvent.change(expiry, { target: { value: '2027-01-05' } })
+        await waitFor(() => expect(loadPerformance).toHaveBeenCalledWith(
+          key, 1, 'NSE:NIFTY50-INDEX', '1m',
+          { start: '2026-12-01', end: '2026-12-24' }, 1_000_000, 100, 2,
+          { option_expiry: '2027-01-05', option_lots: 1 },
+        ))
+        fireEvent.click(screen.getByRole('button', { name: 'List of trades' }))
+        expect(await screen.findByText('25,450 PE · ATM +200')).toBeInTheDocument()
+        expect(screen.getByText('ATM 25,250 · Spot 25,263.50')).toBeInTheDocument()
+        expect(screen.getByRole('columnheader', { name: 'Premium' })).toBeInTheDocument()
+      }
+    } finally {
+      vi.mocked(loadPerformance).mockReset()
+      get.mockRestore()
+    }
+  })
+
   it('directs live-account users to select a paper account', () => {
     render(<MemoryRouter><PaperOnlyPanel account={live} /></MemoryRouter>)
 
     expect(screen.getByRole('heading', { name: 'Paper account required' })).toBeInTheDocument()
     expect(screen.getByText(/Main Zerodha is a live Zerodha account/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open broker accounts' })).toHaveAttribute('href', '/accounts')
+  })
+
+  it.each(['fyers', 'arrow'])('offers the live CE + PE arm on %s with independent units', async (broker) => {
+    selectedBroker.name = broker
+    const key = 'nifty-red-candle-short'
+    const armKey = 'nifty-green-candle-option-arm'
+    const catalog: CatalogStrategy = {
+      key, label: 'NIFTY 09:25 Green-Candle Arm', strategy: 'nifty_red_candle_short',
+      description: 'Buy NIFTY after a green candle.', tags: [], rules: [], params: [], paper_only: true,
+      default_symbol: 'NSE:NIFTY50-INDEX', backtest_symbol: 'NSE:NIFTY50-INDEX', default_timeframe: '1m', timeframes: ['1m'],
+      quantity: 1, max_order_qty: 1, max_position: 1, max_orders_per_day: 1000,
+      backtest_initial_capital: null, backtest_note: null, backtest_only: false, capital_sizing: false,
+      backtest_fixed_quantity: 65, backtest_commission_per_unit: 0.25,
+      green_option_arm: { key: armKey, brokers: ['fyers', 'arrow'], max_units: 1800, rules: [] },
+    }
+    const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: { strategies: [] }, response: new Response() })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    try {
+      render(<MemoryRouter initialEntries={[`/strategies/${key}`]}>
+        <Routes><Route path="/strategies/:key" element={<StrategyDetail />} /></Routes>
+      </MemoryRouter>)
+      const arm = await screen.findByRole('button', { name: 'Arm Auto CE + PE' })
+      expect(screen.queryByRole('heading', { name: 'Paper account required' })).not.toBeInTheDocument()
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'CE units per trade' }), { target: { value: '65' } })
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'PE units per trade' }), { target: { value: '130' } })
+      fireEvent.click(arm)
+      expect(await screen.findByText(/CE \+ PE is armed/)).toBeInTheDocument()
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('live option orders'))
+      expect(post).toHaveBeenCalledWith('/api/strategies/opening-option-pair', { body: {
+        account_id: 1, deployment_key: armKey, ce_quantity: 65, pe_quantity: 130,
+      } })
+    } finally {
+      confirm.mockRestore()
+      post.mockRestore()
+      get.mockRestore()
+    }
   })
 
   it('links the audited replay to the paper-forward strategy', () => {

@@ -476,6 +476,7 @@ a.plain-link:hover { color: var(--action); }
 .tester > *:not(.tester-bar) { margin: 0 18px; }
 .tester-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--sunken); border-radius: var(--r-card) var(--r-card) 0 0; }
 .tester-bar .seg { margin-right: 6px; }
+.tester-fixed-symbol { display: inline-flex; align-items: center; gap: 10px; width: min(210px, 100%); min-height: 34px; padding: 6px 12px; border: 1px solid var(--border-strong); background: var(--card); border-radius: var(--r-control); font-size: 13px; }
 .tester-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; padding-top: 16px; }
 .tester-head h2 { font-size: 17px; font-weight: 600; }
 .tester-head + .tester-bar { border-radius: 0; border-top: 1px solid var(--border); margin-top: -4px; }

@@ -127,7 +127,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
           <div className="library-figures">
             <div className="library-curve">{curve.length > 1 && <Sparkline values={curve} width={120} height={40} />}</div>
             <div className="kv-grid" style={{ '--cols': 4 } as React.CSSProperties}>
-              <div><div className="k">Net P&amp;L</div><Pnl value={p.net_pnl} compact className="library-big" /></div>
+              <div><div className="k">{perf.data?.pnl_basis === 'gross' ? 'Gross P&L' : 'Net P&L'}</div><Pnl value={p.net_pnl} compact className="library-big" /></div>
               <div><div className="k">Profitable</div><div className="v library-big">{p.win_rate === null ? '—' : `${p.win_rate.toFixed(0)}%`}</div></div>
               <div><div className="k">Trades</div><div className="v library-big">{p.trades}</div></div>
               <div><div className="k">Max DD</div><div className="v library-big">{p.max_drawdown ? fmtCompact(-p.max_drawdown) : '—'}</div></div>
@@ -332,7 +332,7 @@ function InstanceCard({
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     const prompt = auto
       ? `Arm ${auto.side} for 09:20 IST? With both legs armed, it can place buy orders on a 09:22 high breakout (${size} per trade) on ${where}.`
-      : `Start ${inst.label} on ${inst.symbol}? It places real orders (${size} per trade) on ${where}.`
+      : `Start ${inst.label} on ${inst.symbol}? It places ${account.broker === 'paper' ? 'simulated' : 'real'} orders (${size} per trade) on ${where}.`
     if (!window.confirm(prompt)) return
     void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/start', path))))
   }
@@ -611,6 +611,12 @@ function SignalList({ instanceId, pushed }: { instanceId: number; pushed: Signal
       )}
       {!!latency.data?.tick_to_dispatch?.samples && (
         <Note>Tick receipt to broker dispatch {latencyLabel(latency.data.tick_to_dispatch, true)}.</Note>
+      )}
+      {latency.data?.decision_to_arrow_sdk && (
+        <Note>
+          Decision to Arrow SDK start {latencyLabel(latency.data.decision_to_arrow_sdk, true)}.
+          {' '}{latency.data.arrow_sdk_within_1ms} of {latency.data.decision_to_arrow_sdk.samples} within 1 ms.
+        </Note>
       )}
       {latency.data && latency.data.window_signals > 0 && latency.data.measured_signals === 0 && (
         <Note tone="warn">Latency measurement is ready. Existing orders predate monotonic tracing; results will appear after the next live order.</Note>

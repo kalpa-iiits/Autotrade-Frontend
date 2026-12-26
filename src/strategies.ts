@@ -4,6 +4,7 @@ import type { Account, CatalogList, CatalogStrategy, Instance, InstrumentSuggest
 import { istDay } from './components/ui'
 
 export const DEFAULT_CAPITAL = 500_000
+export const NIFTY_GREEN_CANDLE_ARM = 'nifty-red-candle-short'
 export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futures-1pt'
 const OPENING_OPTION_PAIR_DEPLOYMENT = 'nifty-open-reference-futures-1pt-tp50'
 
@@ -16,6 +17,7 @@ export function isOpeningReferenceDerivatives(key: string): boolean {
 }
 
 export function catalogDeploymentKey(inst: Pick<Instance, 'deployment_key' | 'opening_option'>): string {
+  if (inst.deployment_key === 'nifty-green-candle-option-arm') return NIFTY_GREEN_CANDLE_ARM
   if (!inst.opening_option) return inst.deployment_key
   return inst.opening_option.deployment_key ?? OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT
 }
@@ -29,6 +31,11 @@ export function openingQuantityValue(inst?: Instance): string {
 /** Order size, % of equity: each entry is sized from the capital (compounding), like TradingView. */
 export const DEFAULT_SIZE_PCT = 100
 export const DEFAULT_RANGE: RangePreset = '1Y'
+
+export function readTradeUnits(value: string | null): number | null {
+  const units = Number(value)
+  return Number.isSafeInteger(units) && units > 0 ? units : null
+}
 
 /** What every strategy is tested on unless the user picks another instrument: NIFTY 50, in the broker's own spelling. */
 export function testSymbol(account: Pick<Account, 'broker'>, strategy?: Pick<CatalogStrategy, 'backtest_symbol'>): string {

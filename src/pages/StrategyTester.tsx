@@ -5,7 +5,7 @@ import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Per
 import { Icon } from '../components/icons'
 import { TesterChart, type TesterSeries } from '../components/TesterChart'
 import { Empty, ErrorBox, Note, Seg, fmtCompact, fmtDate, fmtMoney, fmtNum, fmtQty, fmtTime, shortSymbol, useDebounced, useLoad } from '../components/ui'
-import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
+import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, readTradeUnits, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
 
 type View = 'overview' | 'summary' | 'trades'
 
@@ -25,7 +25,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
   const defaultCapital = s.backtest_initial_capital ?? DEFAULT_CAPITAL
   const capital = Number(params.get('capital')) > 0 ? Number(params.get('capital')) : defaultCapital
   const size = Number(params.get('size'))
-  const qty = Number(params.get('qty'))
+  const qty = readTradeUnits(params.get('qty'))
   const lots = Number(params.get('lots'))
   return {
     mode,
@@ -39,7 +39,8 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
     capital,
     sizePct: size > 0 && size <= 100 ? size : DEFAULT_SIZE_PCT,
     /** Fixed units per entry, or null to size from sizePct of the equity. */
-    fixedQty: qty > 0 ? Math.floor(qty) : params.get('sizing') === 'pct' ? null : s.backtest_fixed_quantity,
+    fixedQty: s.backtest_quantity_locked ? s.backtest_fixed_quantity
+      : qty ?? (!s.backtest_fixed_size_only && params.get('sizing') === 'pct' ? null : s.backtest_fixed_quantity),
     view: (['overview', 'summary', 'trades'].includes(params.get('view') ?? '') ? params.get('view') : 'overview') as View,
     set(next: Record<string, string | null>) {
       const p = new URLSearchParams(params)
@@ -57,6 +58,9 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const blocked = needsLogin(account)
   const optionsMode = t.mode === 'options'
   const pairReplay = Boolean(s.backtest_option_pair)
+  const optionNote = s.backtest_option_note ?? (pairReplay
+    ? 'Each selected contract trades on its own historical premium candles.'
+    : 'NIFTY spot signals priced with historical option premiums.')
   const canLoadOptions = optionsMode && !blocked && account.broker !== 'paper'
   const chainKey = `${account.id}:${t.symbol}`
   const chain = useLoad(
@@ -80,9 +84,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
     <section className="card tester" id="performance">
       <header className="tester-head">
         <h2>Backtest data</h2>
-        <span className="small muted">{optionsMode
-          ? pairReplay ? 'Each selected contract trades on its own historical premium candles.' : 'NIFTY spot signals priced with historical option premiums.'
-          : `Simulated fills on the broker’s historical ${t.timeframe} candles.`}</span>
+        <span className="small muted">{optionsMode ? optionNote : `Simulated fills on the broker’s historical ${t.timeframe} candles.`}</span>
       </header>
       <div className="tester-bar">
         <div className="seg icon-seg" role="group" aria-label="View">
@@ -96,7 +98,9 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           options={[{ value: 'spot', label: 'Spot' }, { value: 'options', label: 'Options' }]}
           onChange={(mode) => t.set({ market: mode === 'options' ? mode : null })} />}
         {s.backtest_symbol ? (
-          <span className="mono small" aria-label="Instrument">{t.symbol}</span>
+          <div className="tester-fixed-symbol" aria-label="Instrument">
+            <Icon name="search" size={15} className="muted" /><span className="mono">{t.symbol}</span>
+          </div>
         ) : (
           <SymbolPicker key={`${account.id}:${t.symbol}:${t.mode}`} account={account} symbol={t.symbol}
             includeDerivatives={!optionsMode} onPick={(symbol) => t.set({ symbol, expiry: null })} />
@@ -125,6 +129,8 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           sizePct={t.sizePct}
           fixedQty={optionsMode ? t.lots : t.fixedQty}
           lotSizing={optionsMode}
+          quantityLocked={!optionsMode && Boolean(s.backtest_quantity_locked)}
+          fixedSizeOnly={!optionsMode && Boolean(s.backtest_fixed_size_only)}
           onPick={(c, size, qty) => {
             const capital = c === (s.backtest_initial_capital ?? DEFAULT_CAPITAL) ? null : String(c)
             t.set(optionsMode ? { capital, lots: qty === 1 ? null : String(qty) } : {
@@ -148,7 +154,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
         <div className="tester-loading muted small">
           {optionsMode
             ? pairReplay ? `Loading the selected CE and PE premium history from ${brokerTitle(account.broker)}…`
-              : `Replaying ${shortSymbol(t.symbol)} spot signals and loading option premiums from ${brokerTitle(account.broker)}…`
+              : `Loading ${shortSymbol(t.symbol)} spot and option history from ${brokerTitle(account.broker)}…`
             : `Pulling 1-minute history for ${shortSymbol(t.symbol)} from ${account.broker === 'paper' ? 'the paper broker' : brokerTitle(account.broker)} and running the strategy on ${t.timeframe}…`}
         </div>
       )}
@@ -165,7 +171,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           {t.view === 'trades' && <Trades d={d} />}
           <div className="tiny muted">
             {shortSymbol(d.symbol)} · {d.timeframe} · {fmtDate(d.data_from)} – {fmtDate(d.data_to)} · {fmtQty(d.candles)} one-minute {d.option_expiry ? pairReplay ? 'option ' : 'spot ' : ''}candles · ₹{fmtQty(d.capital)} capital, {d.option_lots ? `${fmtQty(d.option_lots)} lot${d.option_lots === 1 ? '' : 's'} per trade` : d.fixed_quantity ? `${fmtQty(d.fixed_quantity)} units per trade` : `${d.size_pct}% of equity per trade`}
-            {d.commission_per_unit ? ` · ₹${fmtNum(d.commission_per_unit)} per unit per order` : ''}
+            {d.commission_per_unit && pnlLabel(d) === 'Net P&L' ? ` · ₹${fmtNum(d.commission_per_unit)} per unit per order` : ''}
             {d.blocked_signals ? ` · ${d.blocked_signals} signals blocked by risk limits` : ''}. {d.assumptions.join('. ')}. Past results don’t guarantee future returns.
           </div>
         </div>
@@ -237,7 +243,7 @@ function RangePicker({ preset, range, onPick }: { preset: RangePreset | 'custom'
   )
 }
 
-function CapitalPicker({ capital, sizePct, fixedQty, lotSizing, onPick }: { capital: number; sizePct: number; fixedQty: number | null; lotSizing: boolean; onPick: (c: number, sizePct: number, fixedQty: number | null) => void }) {
+function CapitalPicker({ capital, sizePct, fixedQty, lotSizing, quantityLocked, fixedSizeOnly, onPick }: { capital: number; sizePct: number; fixedQty: number | null; lotSizing: boolean; quantityLocked: boolean; fixedSizeOnly: boolean; onPick: (c: number, sizePct: number, fixedQty: number | null) => void }) {
   const [value, setValue] = useState(String(capital))
   const [mode, setMode] = useState<'pct' | 'fixed'>(fixedQty ? 'fixed' : 'pct')
   const [size, setSize] = useState(String(sizePct))
@@ -263,15 +269,15 @@ function CapitalPicker({ capital, sizePct, fixedQty, lotSizing, onPick }: { capi
           }}
         >
           <div className="caps tiny">Initial capital (₹)</div>
-          <input className="mono" inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ''))} autoFocus />
+          <input className="mono" aria-label="Initial capital" inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ''))} autoFocus />
           <div className="row" style={{ gap: 6 }}>
             {[100_000, 500_000, 1_000_000, 2_500_000].map((v) => (
               <button key={v} type="button" className="sm" onClick={() => setValue(String(v))}>{fmtCompact(v)}</button>
             ))}
           </div>
           <div className="caps tiny" style={{ marginTop: 6 }}>Order size</div>
-          {!lotSizing && <Seg label="Order size" value={mode} onChange={setMode} options={[{ value: 'pct', label: '% of capital' }, { value: 'fixed', label: 'Fixed quantity' }]} />}
-          {mode === 'fixed' ? <>
+          {!lotSizing && !quantityLocked && !fixedSizeOnly && <Seg label="Order size" value={mode} onChange={setMode} options={[{ value: 'pct', label: '% of capital' }, { value: 'fixed', label: 'Fixed quantity' }]} />}
+          {quantityLocked ? <span className="small">{fixedQty} fixed {fixedQty === 1 ? 'unit' : 'units'} per trade</span> : mode === 'fixed' ? <>
             <input className="mono" inputMode="numeric" aria-label={lotSizing ? 'Lots per trade' : 'Units per trade'} placeholder={lotSizing ? 'Lots per trade' : 'Units per trade'} value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} />
             <div className="tiny muted">{lotSizing ? 'Quantity uses the broker’s lot size for the selected contract.' : 'Every entry trades exactly this many units, whatever the price — like TradingView’s “Contracts”.'}</div>
           </> : <>
@@ -379,7 +385,7 @@ function Money({ v, sign, dec = true }: { v: number | null | undefined; sign?: b
 
 const pct = (v: number | null | undefined, sign = false) => (v === null || v === undefined ? '—' : `${sign && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`)
 
-const pnlLabel = (d: Performance) => d.commission_per_unit ? 'Net P&L' : 'Gross P&L'
+const pnlLabel = (d: Performance) => (d.pnl_basis ?? (d.commission_per_unit ? 'net' : 'gross')) === 'net' ? 'Net P&L' : 'Gross P&L'
 
 function KeyStats({ d }: { d: Performance }) {
   const st = d.summary.all
@@ -437,7 +443,7 @@ function Overview({ d, s, account, t, options }: { d: Performance; s: CatalogStr
               </button>
             ))}
           </div>
-          <TesterChart trades={d.trades} buyHold={d.buy_hold} start={d.start} end={d.end} show={show} />
+          <TesterChart trades={d.trades} buyHold={d.buy_hold} start={d.start} end={d.end} show={show} pnlLabel={pnlLabel(d)} />
         </div>
       </div>
       {(!options || s.timeframes.length > 1) && <Compare s={s} account={account} t={t} pnlHeading={pnlLabel(d)} options={options} />}
@@ -568,13 +574,32 @@ function Summary({ d }: { d: Performance }) {
 // ---------- list of trades ----------
 
 function csv(trades: BacktestTrade[], pnlHeading: string, includeContract: boolean): string {
-  const head = ['Trade #', 'Type', 'Signal', 'Date/Time', 'Price INR', 'Quantity', `${pnlHeading} INR`, `${pnlHeading} %`, 'Run-up INR', 'Drawdown INR', `Cumulative ${pnlHeading} INR`, ...(includeContract ? ['Option contract'] : [])]
+  const includeAtm = trades.some((t) => t.option?.atm_strike != null)
+  const head = ['Trade #', 'Type', 'Signal', 'Date/Time', includeContract ? 'Premium INR' : 'Price INR', 'Quantity', `${pnlHeading} INR`, `${pnlHeading} %`, 'Run-up INR', 'Drawdown INR', `Cumulative ${pnlHeading} INR`, ...(includeContract ? ['Option contract'] : []), ...(includeAtm ? ['Spot at entry', 'ATM strike', 'Option strike', 'Strike offset'] : [])]
   const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-  const rows = trades.flatMap((t) => [
-    [t.number, `Exit ${t.direction.toLowerCase()}`, t.exit_reason, t.exit_at, t.exit_price, t.quantity, t.pnl, t.return_pct, t.run_up, t.drawdown, t.cum_pnl, ...(includeContract ? [t.option?.symbol] : [])],
-    [t.number, `Entry ${t.direction.toLowerCase()}`, t.entry_reason, t.entry_at, t.entry_price, t.quantity, t.pnl, t.return_pct, t.run_up, t.drawdown, t.cum_pnl, ...(includeContract ? [t.option?.symbol] : [])],
-  ])
+  const rows = trades.flatMap((t) => {
+    const option = t.option
+    const details = includeContract ? [option?.symbol] : []
+    const strikes = includeAtm ? [option?.spot_entry_price, option?.atm_strike, option?.strike,
+      option?.atm_strike != null ? option.strike - option.atm_strike : null] : []
+    const totals = [t.quantity, t.pnl, t.return_pct, t.run_up, t.drawdown, t.cum_pnl, ...details, ...strikes]
+    return [
+      [t.number, `Exit ${t.direction.toLowerCase()}`, t.exit_reason, t.exit_at, t.exit_price, ...totals],
+      [t.number, `Entry ${t.direction.toLowerCase()}`, t.entry_reason, t.entry_at, t.entry_price, ...totals],
+    ]
+  })
   return [head, ...rows].map((r) => r.map(q).join(',')).join('\n')
+}
+
+function OptionTradeContract({ option }: { option: BacktestTrade['option'] }) {
+  if (!option) return null
+  if (option.atm_strike == null) return option.symbol
+  const offset = option.strike - option.atm_strike
+  return <>
+    <div>{fmtQty(option.strike)} {option.kind} · ATM {offset >= 0 ? '+' : '−'}{fmtQty(Math.abs(offset))}</div>
+    <div className="sub">ATM {fmtQty(option.atm_strike)} · Spot {fmtNum(option.spot_entry_price ?? null)}</div>
+    <div className="sub">{option.symbol}</div>
+  </>
 }
 
 function Trades({ d }: { d: Performance }) {
@@ -617,7 +642,7 @@ function Trades({ d }: { d: Performance }) {
                 {d.option_expiry && <th>Contract</th>}
                 <th>Date and time</th>
                 <th>Signal</th>
-                <th className="num">Price</th>
+                <th className="num">{d.option_expiry ? 'Premium' : 'Price'}</th>
                 <th className="num">Size</th>
                 <th className="num">{pnlLabel(d)}</th>
                 <th className="num">Run-up</th>
@@ -632,7 +657,7 @@ function Trades({ d }: { d: Performance }) {
                     {tr.number} <span className={tr.direction === 'LONG' ? 'long' : 'short'}>{tr.direction === 'LONG' ? 'Long' : 'Short'}</span>
                   </td>
                   <td>Exit</td>
-                  {d.option_expiry && <td rowSpan={2} className="mono small">{tr.option?.symbol}</td>}
+                  {d.option_expiry && <td rowSpan={2} className="mono small"><OptionTradeContract option={tr.option} /></td>}
                   <td className="mono small">{fmtTime(tr.exit_at)}</td>
                   <td className="small muted signal" title={tr.exit_reason ?? ''}>{tr.exit_reason}</td>
                   <td className="num">{fmtNum(tr.exit_price)}</td>
