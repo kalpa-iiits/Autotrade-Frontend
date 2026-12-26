@@ -118,18 +118,26 @@ export function TesterChart({
 
   const { xs, y, slot } = geo
   const y0 = y(0)
-  const pts = [[0, 0] as [number, number], ...trades.map((t, i) => [xs[i], t.cum_pnl] as [number, number])]
-  const line = pts.map(([x, v], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y(v).toFixed(1)}`).join('')
-  const area = `${line}L${pts[pts.length - 1][0].toFixed(1)},${y0}L0,${y0}Z`
-  let peak = 0
-  const peaks = pts.map(([x, v]) => {
-    peak = Math.max(peak, v)
-    return [x, peak] as [number, number]
-  })
-  const ddArea = `${peaks.map(([x, v], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y(v).toFixed(1)}`).join('')}${[...pts].reverse().map(([x, v]) => `L${x.toFixed(1)},${y(v).toFixed(1)}`).join('')}Z`
+  const { line, area, ddArea } = useMemo(() => {
+    const pts = [[0, 0] as [number, number], ...trades.map((t, i) => [xs[i], t.cum_pnl] as [number, number])]
+    const line = pts.map(([x, v], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y(v).toFixed(1)}`).join('')
+    const area = `${line}L${pts[pts.length - 1][0].toFixed(1)},${y0}L0,${y0}Z`
+    if (!show.drawdowns) return { line, area, ddArea: '' }
+    let peak = 0
+    const peakPath = pts.map(([x, v], i) => {
+      peak = Math.max(peak, v)
+      return `${i ? 'L' : 'M'}${x.toFixed(1)},${y(peak).toFixed(1)}`
+    }).join('')
+    const equityBack = pts.reverse().map(([x, v]) => `L${x.toFixed(1)},${y(v).toFixed(1)}`).join('')
+    return { line, area, ddArea: `${peakPath}${equityBack}Z` }
+  }, [trades, xs, y, y0, show.drawdowns])
   const bhLine = geo.bh.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${y(p.v).toFixed(1)}`).join('')
   const barW = Math.max(1, Math.min(9, slot * 0.6))
   const last = n ? trades[n - 1].cum_pnl : 0
+  // Multiple trades can share one pixel on a year-long replay. Keep the last color there.
+  const stripIndices = useMemo(() => xs.flatMap((x, i) =>
+    i === xs.length - 1 || Math.round(x) !== Math.round(xs[i + 1]) ? [i] : [],
+  ), [xs])
   // Five date labels on a wide chart, three on a narrow (phone) one so they don't overlap.
   const xLabels = n ? (plotW < 420 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => Math.min(n - 1, Math.round(f * (n - 1)))).filter((v, i, a) => a.indexOf(v) === i) : []
 
@@ -142,7 +150,7 @@ export function TesterChart({
   }
 
   const h = hover === null ? null : trades[hover]
-  const tipX = h ? Math.min(Math.max(xs[hover!] + 12, 0), plotW - 214) : 0
+  const tipX = h ? Math.max(0, Math.min(xs[hover!] + 12, plotW - 214)) : 0
   return (
     <div ref={box} className="tester-chart" style={{ height }}>
       <svg width={width} height={height} onMouseMove={onMove} onMouseLeave={() => setHover(null)} role="img" aria-label="Strategy performance chart">
@@ -193,8 +201,8 @@ export function TesterChart({
         )}
 
         {/* win / loss strip */}
-        {trades.map((t, i) => (
-          <rect key={i} x={xs[i] - slot / 2} y={plotH + 6} width={Math.max(1, slot - 1)} height={STRIP_H} fill={t.pnl > 0 ? 'var(--profit)' : 'var(--loss)'} opacity={0.75} />
+        {stripIndices.map((i) => (
+          <rect key={i} x={xs[i] - slot / 2} y={plotH + 6} width={Math.max(1, slot - 1)} height={STRIP_H} fill={trades[i].pnl > 0 ? 'var(--profit)' : 'var(--loss)'} opacity={0.75} />
         ))}
 
         {xLabels.map((i, k) => (
