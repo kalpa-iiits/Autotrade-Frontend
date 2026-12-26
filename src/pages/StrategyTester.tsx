@@ -61,7 +61,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const pairReplay = Boolean(s.backtest_option_pair)
   const weeklyReplay = Boolean(s.backtest_weekly_options)
   const spotSeconds = !optionsMode && s.backtest_spot_five_second
-  const secondsReplay = Boolean(spotSeconds || (optionsMode && weeklyReplay))
+  const secondsReplay = Boolean(spotSeconds || (optionsMode && weeklyReplay && !pairReplay))
   const optionNote = s.backtest_option_note ?? (pairReplay
     ? 'Each selected contract trades on its own historical premium candles.'
     : 'NIFTY spot signals priced with historical option premiums.')
@@ -155,14 +155,14 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
 
       {!optionsMode && s.backtest_note && <Note tone="warn">{s.backtest_note}</Note>}
       {blocked && <Note tone="warn">Log in to {brokerTitle(account.broker)} on the Accounts page to load its price history for the tester.</Note>}
-      {account.broker === 'paper' && !secondsReplay && <Note tone="warn">{optionsMode ? 'Select a connected Fyers or Zerodha account to load listed expiries and premium history.' : 'Paper-account history is synthetic test data, not NSE market data. Its performance cannot match TradingView; use a connected Fyers or Zerodha account for a market-data comparison.'}</Note>}
+      {account.broker === 'paper' && !secondsReplay && !(optionsMode && weeklyReplay) && <Note tone="warn">{optionsMode ? 'Select a connected Fyers or Zerodha account to load listed expiries and premium history.' : 'Paper-account history is synthetic test data, not NSE market data. Its performance cannot match TradingView; use a connected Fyers or Zerodha account for a market-data comparison.'}</Note>}
       {canLoadOptions && <ErrorBox error={chain.error} />}
       {canLoadOptions && !chain.loading && expiries?.length === 0 && <Note tone="warn">The broker has no listed option expiries for {shortSymbol(t.symbol)}.</Note>}
       {ready && <ErrorBox error={perf.error} />}
       {perf.loading && !d && ready && (
         <div className="tester-loading muted small">
           {optionsMode
-            ? weeklyReplay ? 'Loading traded five-second CE and PE history…'
+            ? weeklyReplay ? secondsReplay ? 'Loading traded five-second CE and PE history…' : 'Loading CE and PE history across expiries…'
             : pairReplay ? `Loading the selected CE and PE premium history from ${brokerTitle(account.broker)}…`
               : `Loading ${shortSymbol(t.symbol)} spot and option history from ${brokerTitle(account.broker)}…`
             : spotSeconds ? 'Loading five-second NIFTY spot prices…'
@@ -173,7 +173,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
       {d && (
         <div className="stack" style={{ opacity: perf.loading ? 0.55 : 1, transition: 'opacity .15s' }}>
           {/* a few days' slack: the range may start on a weekend or holiday */}
-          {!secondsReplay && new Date(d.data_from).getTime() > new Date(`${d.start}T00:00:00+05:30`).getTime() + 5 * 86_400_000 && (
+          {!secondsReplay && !(optionsMode && weeklyReplay) && new Date(d.data_from).getTime() > new Date(`${d.start}T00:00:00+05:30`).getTime() + 5 * 86_400_000 && (
             <Note tone="warn">The broker’s 1-minute history for {shortSymbol(d.symbol)} starts {fmtDate(d.data_from)}, so the test begins there.</Note>
           )}
           <KeyStats d={d} />

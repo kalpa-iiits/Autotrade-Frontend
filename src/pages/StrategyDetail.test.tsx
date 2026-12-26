@@ -50,7 +50,8 @@ describe('strategy deployment access', () => {
         tester: {
           key: 'nifty-0922-crossover-arm-replay',
           default_timeframe: '1m', timeframes: ['1m'],
-          backtest_symbol: 'NSE:NIFTY50-INDEX', backtest_option_pair: true, backtest_fixed_quantity: 65,
+          backtest_symbol: 'NSE:NIFTY50-INDEX', backtest_option_pair: true,
+          backtest_weekly_options: true, backtest_fixed_quantity: 65,
         },
         rules: [
           { kind: 'entry_long', title: '09:22 high breakout', conditions: [
@@ -81,14 +82,12 @@ describe('strategy deployment access', () => {
         expect.anything(), expect.any(Number), expect.any(Number), 65, undefined,
       ))
       fireEvent.click(screen.getByRole('button', { name: 'Options' }))
-      const expiry = await screen.findByRole('combobox', { name: 'Option expiry' })
-      await screen.findByRole('option', { name: /5 Jan 2027/ })
-      fireEvent.change(expiry, { target: { value: '2027-01-05' } })
       await waitFor(() => expect(loadPerformance).toHaveBeenCalledWith(
         'nifty-0922-crossover-arm-replay', 1, 'NSE:NIFTY50-INDEX', '1m',
         expect.anything(), expect.any(Number), expect.any(Number), 65,
-        { option_expiry: '2027-01-05', option_lots: 1 },
+        { option_lots: 1 },
       ))
+      expect(screen.queryByRole('combobox', { name: 'Option expiry' })).not.toBeInTheDocument()
       expect(screen.getByText('Trigger conditions')).toBeInTheDocument()
       expect(screen.getByText('09:22 high breakout')).toBeInTheDocument()
       expect(screen.getByText(`Price the order using this option’s own fresh ${broker === 'arrow' ? 'Arrow' : 'FYERS'} quote.`)).toBeInTheDocument()
