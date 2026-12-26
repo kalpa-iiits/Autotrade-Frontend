@@ -44,7 +44,7 @@ export default function StrategyDetail() {
   const deploymentMode = liveOptions ? 'deploy' : s ? deploymentPanelMode(s, account) : 'none'
   const details = liveOptions && s && greenArm ? {
     ...s, tags: ['NIFTY Options', 'Long only'], rules: greenArm.rules,
-    description: 'Buy one ITM NIFTY call or put on its own green candle signal.',
+    description: greenArm.description ?? 'Buy one ITM NIFTY call or put using its premium chart.',
   } : s
   const showDetails = !pairName || !!autoDetails
   const tester = pairName ? autoDetails?.tester : s
@@ -284,7 +284,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
     if (!name || !validOpeningQuantity || !strategies.data || liveArmed || needsLogin(account)) return
     const quantities = OPTION_SIDES.map((side) => `${side} ${quantityValue(side) ? `${quantityValue(side)} units` : 'one exchange lot'}`)
     const selection = optionArm
-      ? 'This enables live option orders. Entries start at 09:25 IST, with one position across both legs.'
+      ? 'This enables live option orders after a red premium candle, with one position across both legs.'
       : 'The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high.'
     if (!window.confirm(`Arm ${name} on ${account.label}? ${selection} ${quantities.join(', ')} per trade.`)) return
     setBusy(true)
@@ -410,7 +410,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
             <span className="field-note">
               Enter units in whole exchange lots. A blank field uses one exchange lot.
             </span>
-            {optionArm && <span className="field-note">One live position at a time. The app manages exits and squares off at 15:19 IST.</span>}
+            {optionArm && <span className="field-note">The app manages exits and starts square-off at 15:20 IST.</span>}
             {optionArm && needsLogin(account) && <Link className="small" to="/accounts">Log in to {brokerTitle(account.broker)} to arm</Link>}
             <div><button type="submit" disabled={busy || !strategies.data || !validOpeningQuantity || liveArmed || Boolean(optionArm && needsLogin(account))}>
               {liveArmed ? 'Armed' : busy ? 'Arming…' : 'Arm Auto CE + PE'}

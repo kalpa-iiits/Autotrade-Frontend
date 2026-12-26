@@ -119,17 +119,18 @@ describe('strategy deployment access', () => {
       timeframes: ['1m'], default_symbol: 'NSE:NIFTY50-INDEX', backtest_symbol: 'NSE:NIFTY50-INDEX',
       quantity: 1, max_order_qty: 1, max_position: 1, max_orders_per_day: 1_000, capital_sizing: false,
       backtest_fixed_quantity: 65, execution_quantity_locked: true, backtest_fixed_size_only: true,
-      backtest_option_shorts: true,
-      backtest_option_note: 'Buy NIFTY calls or puts 200 strike points ITM on option-chart signals from 09:25 IST.',
+      backtest_weekly_options: true, backtest_spot_five_second: true,
+      backtest_option_note: 'Replay the live red-candle premium trailing rules.',
       backtest_initial_capital: null,
-      backtest_note: null, backtest_commission_per_unit: 0.25,
+      backtest_note: 'Buy NIFTY spot after a red one-minute candle of at least 4 index points.',
+      backtest_commission_per_unit: 0,
     }
     const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
     const stats = { trades: 0, wins: 0, win_rate: null, net_pnl: 123.45, net_pnl_pct: 0.02,
       profit_factor: null, max_drawdown: 0, max_drawdown_pct: 0 } as TesterStats
     const report: Performance = {
       deployment_key: key, symbol: 'NSE:NIFTY50-INDEX', timeframe: '1m',
-      capital: 500000, size_pct: 100, fixed_quantity: 65, commission_per_unit: 0.25, pnl_basis: 'gross',
+      capital: 500000, size_pct: 100, fixed_quantity: 65, commission_per_unit: 0, pnl_basis: 'gross',
       start: '2026-12-01', end: '2026-12-24', data_from: '2026-12-01T09:15:00+05:30',
       data_to: '2026-12-24T15:29:00+05:30', candles: 6750, blocked_signals: 0,
       assumptions: [], generated_at: '2026-12-24T15:30:00+05:30',
@@ -141,12 +142,12 @@ describe('strategy deployment access', () => {
       return {
         ...report, ...options, trades: [{
           number: 1, direction: 'LONG', quantity: 65,
-          entry_at: '2026-12-24T15:18:00+05:30', entry_price: 161.45, entry_reason: 'Green candle',
+          entry_at: '2026-12-24T15:18:00+05:30', entry_price: 161.45, entry_reason: 'Red premium candle',
           exit_at: '2026-12-24T15:30:00+05:30', exit_price: 165.70, exit_reason: 'Session close',
           notional: 10494.25, pnl: 276.25, return_pct: 2.63, run_up: 312, drawdown: 198.25,
           commission: 0, cum_pnl: 276.25,
           option: {
-            symbol: 'NFO:NIFTY2710525450PE', kind: 'PE', strike: 25450, expiry: options.option_expiry,
+            symbol: 'NFO:NIFTY2710525450PE', kind: 'PE', strike: 25450, expiry: '2026-12-22',
             lot: 65, spot_entry_price: 25263.50, atm_strike: 25250,
           },
         }],
@@ -161,6 +162,8 @@ describe('strategy deployment access', () => {
       expect(await screen.findByRole('img', { name: 'Performance chart for 0 trades' })).toBeInTheDocument()
       expect(screen.getByText('+123.45')).toBeInTheDocument()
       expect(screen.getByText('Gross P&L')).toBeInTheDocument()
+      expect(screen.getByText(/red one-minute candle of at least 4 index points/)).toBeInTheDocument()
+      expect(screen.getByText(/simulated fills from observed five-second NIFTY 50 index prices/)).toBeInTheDocument()
       expect(screen.getByLabelText('Instrument')).toHaveTextContent('NSE:NIFTY50-INDEX')
       expect(screen.getByRole('button', { name: 'Spot' })).toHaveAttribute('aria-pressed', 'true')
       expect(screen.queryByRole('button', { name: 'Saved 2026 replay' })).not.toBeInTheDocument()
@@ -185,10 +188,18 @@ describe('strategy deployment access', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Options' }))
       expect(screen.getByRole('button', { name: 'Options' })).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByText(/Buy NIFTY calls or puts 200 strike points ITM.*09:25 IST/)).toBeInTheDocument()
+      expect(screen.getByText(/Replay the live red-candle premium trailing rules/)).toBeInTheDocument()
+      expect(screen.queryByRole('combobox', { name: 'Option expiry' })).not.toBeInTheDocument()
+      await waitFor(() => expect(loadPerformance).toHaveBeenCalledWith(
+        key, 1, 'NSE:NIFTY50-INDEX', '1m',
+        { start: '2026-12-01', end: '2026-12-24' }, 1_000_000, 100, 2,
+        { option_lots: 1 },
+      ))
+      fireEvent.click(screen.getByRole('button', { name: 'List of trades' }))
+      expect(await screen.findByText('25,450 PE · ATM +200')).toBeInTheDocument()
+      expect(screen.getByText('ATM 25,250 · Spot 25,263.50')).toBeInTheDocument()
+      expect(screen.getByRole('columnheader', { name: 'Premium' })).toBeInTheDocument()
       if (broker === 'paper') {
-        expect(screen.getByText(/account to load listed expiries and premium history/)).toBeInTheDocument()
-        expect(screen.queryByRole('combobox', { name: 'Option expiry' })).not.toBeInTheDocument()
         const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: { id: 42, status: 'running' }, response: new Response() })
         try {
           fireEvent.click(screen.getByRole('button', { name: 'Arm paper strategy' }))
@@ -202,18 +213,6 @@ describe('strategy deployment access', () => {
         }
       } else {
         expect(screen.queryByRole('button', { name: 'Arm paper strategy' })).not.toBeInTheDocument()
-        const expiry = await screen.findByRole('combobox', { name: 'Option expiry' })
-        await screen.findByRole('option', { name: /5 Jan 2027/ })
-        fireEvent.change(expiry, { target: { value: '2027-01-05' } })
-        await waitFor(() => expect(loadPerformance).toHaveBeenCalledWith(
-          key, 1, 'NSE:NIFTY50-INDEX', '1m',
-          { start: '2026-12-01', end: '2026-12-24' }, 1_000_000, 100, 2,
-          { option_expiry: '2027-01-05', option_lots: 1 },
-        ))
-        fireEvent.click(screen.getByRole('button', { name: 'List of trades' }))
-        expect(await screen.findByText('25,450 PE · ATM +200')).toBeInTheDocument()
-        expect(screen.getByText('ATM 25,250 · Spot 25,263.50')).toBeInTheDocument()
-        expect(screen.getByRole('columnheader', { name: 'Premium' })).toBeInTheDocument()
       }
     } finally {
       vi.mocked(loadPerformance).mockReset()

@@ -10,14 +10,15 @@ import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMa
 type View = 'overview' | 'summary' | 'trades'
 
 function hasOptionsReplay(s: CatalogStrategy) {
-  return s.backtest_option_shorts || s.backtest_option_pair
+  return s.backtest_option_shorts || s.backtest_option_pair || s.backtest_weekly_options
 }
 
 /** Settings of the tester, kept in the URL so a link reopens the same report. */
 function useTesterParams(s: CatalogStrategy, account: Account) {
   const [params, setParams] = useSearchParams()
   const mode = hasOptionsReplay(s) && params.get('market') === 'options' ? 'options' : 'spot'
-  const defaultRange = mode === 'options' ? '1W' : DEFAULT_RANGE
+  const defaultRange = mode === 'options' ? s.backtest_weekly_options ? '1M' : '1W'
+    : s.backtest_spot_five_second ? '1M' : DEFAULT_RANGE
   const preset = (params.get('range') ?? (params.get('start') ? 'custom' : defaultRange)) as RangePreset | 'custom'
   const fallback = presetRange(defaultRange)
   const range: DateRange =
@@ -58,10 +59,13 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const blocked = needsLogin(account)
   const optionsMode = t.mode === 'options'
   const pairReplay = Boolean(s.backtest_option_pair)
+  const weeklyReplay = Boolean(s.backtest_weekly_options)
+  const spotSeconds = !optionsMode && s.backtest_spot_five_second
+  const secondsReplay = Boolean(spotSeconds || (optionsMode && weeklyReplay))
   const optionNote = s.backtest_option_note ?? (pairReplay
     ? 'Each selected contract trades on its own historical premium candles.'
     : 'NIFTY spot signals priced with historical option premiums.')
-  const canLoadOptions = optionsMode && !blocked && account.broker !== 'paper'
+  const canLoadOptions = optionsMode && !weeklyReplay && !blocked && account.broker !== 'paper'
   const chainKey = `${account.id}:${t.symbol}`
   const chain = useLoad(
     async () => canLoadOptions ? { key: chainKey, expiries: await loadOptionExpiries(account.id, t.symbol) } : undefined,
@@ -69,22 +73,27 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   )
   const expiries = chain.data?.key === chainKey ? chain.data.expiries : undefined
   const expiry = t.expiry ?? expiries?.[0]
-  const options = optionsMode && expiry && expiries?.includes(expiry)
-    ? { option_expiry: expiry, option_lots: t.lots }
-    : undefined
-  const ready = !blocked && (!optionsMode || (canLoadOptions && options !== undefined))
+  const options: OptionReplay | undefined = !optionsMode ? undefined : weeklyReplay
+    ? { option_lots: t.lots }
+    : expiry && expiries?.includes(expiry) ? { option_expiry: expiry, option_lots: t.lots } : undefined
+  const ready = !blocked && (!optionsMode || options !== undefined)
   const perf = useLoad(
     () => (ready ? loadPerformance(s.key, account.id, t.symbol, t.timeframe, t.range, t.capital, t.sizePct, t.fixedQty, options) : Promise.resolve(undefined)),
     [s.key, account.id, t.symbol, t.timeframe, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, ready, options?.option_expiry, options?.option_lots],
   )
   const d = ready && perf.data?.symbol === t.symbol && (!optionsMode || !perf.error) &&
+    Boolean(perf.data.option_lots) === optionsMode &&
     (perf.data.option_expiry ?? undefined) === options?.option_expiry ? perf.data : undefined
+  const candleDescription = secondsReplay ? (optionsMode ? 'five-second option' : 'five-second index')
+    : optionsMode && pairReplay ? 'one-minute option' : 'one-minute'
 
   return (
     <section className="card tester" id="performance">
       <header className="tester-head">
         <h2>Backtest data</h2>
-        <span className="small muted">{optionsMode ? optionNote : `Simulated fills on the broker’s historical ${t.timeframe} candles.`}</span>
+        <span className="small muted">{optionsMode ? optionNote : spotSeconds
+          ? 'One-minute signals and simulated fills from observed five-second NIFTY 50 index prices.'
+          : `Simulated fills on the broker’s historical ${t.timeframe} candles.`}</span>
       </header>
       <div className="tester-bar">
         <div className="seg icon-seg" role="group" aria-label="View">
@@ -146,15 +155,17 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
 
       {!optionsMode && s.backtest_note && <Note tone="warn">{s.backtest_note}</Note>}
       {blocked && <Note tone="warn">Log in to {brokerTitle(account.broker)} on the Accounts page to load its price history for the tester.</Note>}
-      {account.broker === 'paper' && <Note tone="warn">{optionsMode ? 'Select a connected Fyers or Zerodha account to load listed expiries and premium history.' : 'Paper-account history is synthetic test data, not NSE market data. Its performance cannot match TradingView; use a connected Fyers or Zerodha account for a market-data comparison.'}</Note>}
+      {account.broker === 'paper' && !secondsReplay && <Note tone="warn">{optionsMode ? 'Select a connected Fyers or Zerodha account to load listed expiries and premium history.' : 'Paper-account history is synthetic test data, not NSE market data. Its performance cannot match TradingView; use a connected Fyers or Zerodha account for a market-data comparison.'}</Note>}
       {canLoadOptions && <ErrorBox error={chain.error} />}
       {canLoadOptions && !chain.loading && expiries?.length === 0 && <Note tone="warn">The broker has no listed option expiries for {shortSymbol(t.symbol)}.</Note>}
       {ready && <ErrorBox error={perf.error} />}
       {perf.loading && !d && ready && (
         <div className="tester-loading muted small">
           {optionsMode
-            ? pairReplay ? `Loading the selected CE and PE premium history from ${brokerTitle(account.broker)}…`
+            ? weeklyReplay ? 'Loading traded five-second CE and PE history…'
+            : pairReplay ? `Loading the selected CE and PE premium history from ${brokerTitle(account.broker)}…`
               : `Loading ${shortSymbol(t.symbol)} spot and option history from ${brokerTitle(account.broker)}…`
+            : spotSeconds ? 'Loading five-second NIFTY spot prices…'
             : `Pulling 1-minute history for ${shortSymbol(t.symbol)} from ${account.broker === 'paper' ? 'the paper broker' : brokerTitle(account.broker)} and running the strategy on ${t.timeframe}…`}
         </div>
       )}
@@ -162,7 +173,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
       {d && (
         <div className="stack" style={{ opacity: perf.loading ? 0.55 : 1, transition: 'opacity .15s' }}>
           {/* a few days' slack: the range may start on a weekend or holiday */}
-          {new Date(d.data_from).getTime() > new Date(`${d.start}T00:00:00+05:30`).getTime() + 5 * 86_400_000 && (
+          {!secondsReplay && new Date(d.data_from).getTime() > new Date(`${d.start}T00:00:00+05:30`).getTime() + 5 * 86_400_000 && (
             <Note tone="warn">The broker’s 1-minute history for {shortSymbol(d.symbol)} starts {fmtDate(d.data_from)}, so the test begins there.</Note>
           )}
           <KeyStats d={d} />
@@ -170,7 +181,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
           {t.view === 'summary' && <Summary d={d} />}
           {t.view === 'trades' && <Trades d={d} />}
           <div className="tiny muted">
-            {shortSymbol(d.symbol)} · {d.timeframe} · {fmtDate(d.data_from)} – {fmtDate(d.data_to)} · {fmtQty(d.candles)} one-minute {d.option_expiry ? pairReplay ? 'option ' : 'spot ' : ''}candles · ₹{fmtQty(d.capital)} capital, {d.option_lots ? `${fmtQty(d.option_lots)} lot${d.option_lots === 1 ? '' : 's'} per trade` : d.fixed_quantity ? `${fmtQty(d.fixed_quantity)} units per trade` : `${d.size_pct}% of equity per trade`}
+            {shortSymbol(d.symbol)} · {d.timeframe} · {fmtDate(d.data_from)} – {fmtDate(d.data_to)} · {fmtQty(d.candles)} {candleDescription} candles · ₹{fmtQty(d.capital)} capital, {d.option_lots ? `${fmtQty(d.option_lots)} lot${d.option_lots === 1 ? '' : 's'} per trade` : d.fixed_quantity ? `${fmtQty(d.fixed_quantity)} units per trade` : `${d.size_pct}% of equity per trade`}
             {d.commission_per_unit && pnlLabel(d) === 'Net P&L' ? ` · ₹${fmtNum(d.commission_per_unit)} per unit per order` : ''}
             {d.blocked_signals ? ` · ${d.blocked_signals} signals blocked by risk limits` : ''}. {d.assumptions.join('. ')}. Past results don’t guarantee future returns.
           </div>
@@ -597,7 +608,7 @@ function OptionTradeContract({ option }: { option: BacktestTrade['option'] }) {
   const offset = option.strike - option.atm_strike
   return <>
     <div>{fmtQty(option.strike)} {option.kind} · ATM {offset >= 0 ? '+' : '−'}{fmtQty(Math.abs(offset))}</div>
-    <div className="sub">ATM {fmtQty(option.atm_strike)} · Spot {fmtNum(option.spot_entry_price ?? null)}</div>
+    <div className="sub">ATM {fmtQty(option.atm_strike)}{option.spot_entry_price != null && ` · Spot ${fmtNum(option.spot_entry_price)}`}</div>
     <div className="sub">{option.symbol}</div>
   </>
 }
@@ -609,10 +620,10 @@ function Trades({ d }: { d: Performance }) {
   const shown = ordered.slice(0, limit)
 
   function download() {
-    const url = URL.createObjectURL(new Blob([csv(d.trades, pnlLabel(d), !!d.option_expiry)], { type: 'text/csv' }))
+    const url = URL.createObjectURL(new Blob([csv(d.trades, pnlLabel(d), !!d.option_lots)], { type: 'text/csv' }))
     const a = document.createElement('a')
     a.href = url
-    const market = d.option_expiry ? `_options_${d.option_expiry}` : ''
+    const market = d.option_lots ? `_options${d.option_expiry ? `_${d.option_expiry}` : ''}` : ''
     a.download = `${d.deployment_key}${market}_${shortSymbol(d.symbol)}_${d.timeframe}_${d.start}_${d.end}.csv`
     a.click()
     URL.revokeObjectURL(url)
@@ -639,10 +650,10 @@ function Trades({ d }: { d: Performance }) {
                   </button>
                 </th>
                 <th>Type</th>
-                {d.option_expiry && <th>Contract</th>}
+                {d.option_lots && <th>Contract</th>}
                 <th>Date and time</th>
                 <th>Signal</th>
-                <th className="num">{d.option_expiry ? 'Premium' : 'Price'}</th>
+                <th className="num">{d.option_lots ? 'Premium' : 'Price'}</th>
                 <th className="num">Size</th>
                 <th className="num">{pnlLabel(d)}</th>
                 <th className="num">Run-up</th>
@@ -657,7 +668,7 @@ function Trades({ d }: { d: Performance }) {
                     {tr.number} <span className={tr.direction === 'LONG' ? 'long' : 'short'}>{tr.direction === 'LONG' ? 'Long' : 'Short'}</span>
                   </td>
                   <td>Exit</td>
-                  {d.option_expiry && <td rowSpan={2} className="mono small"><OptionTradeContract option={tr.option} /></td>}
+                  {d.option_lots && <td rowSpan={2} className="mono small"><OptionTradeContract option={tr.option} /></td>}
                   <td className="mono small">{fmtTime(tr.exit_at)}</td>
                   <td className="small muted signal" title={tr.exit_reason ?? ''}>{tr.exit_reason}</td>
                   <td className="num">{fmtNum(tr.exit_price)}</td>

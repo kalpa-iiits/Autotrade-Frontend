@@ -2340,7 +2340,7 @@ export interface operations {
                 /** @description Units per entry when size_mode=fixed */
                 quantity?: number | null;
                 option_expiry?: string | null;
-                option_lots?: number;
+                option_lots?: number | null;
             };
             header?: {
                 authorization?: string | null;
@@ -2384,7 +2384,7 @@ export interface operations {
                 size_mode?: ("pct" | "fixed") | null;
                 quantity?: number | null;
                 option_expiry?: string | null;
-                option_lots?: number;
+                option_lots?: number | null;
             };
             header?: {
                 authorization?: string | null;

@@ -239,7 +239,7 @@ export interface CatalogStrategy {
   params: StrategyParam[]
   /** Detail-page metadata for the auto pair attached to the manual deployment. */
   opening_option_details?: Pick<CatalogStrategy, 'description' | 'tags' | 'rules' | 'params'> & { tester?: CatalogStrategy }
-  green_option_arm?: { key: string; brokers: string[]; max_units: number; rules: StrategyRule[] }
+  green_option_arm?: { key: string; brokers: string[]; max_units: number; description?: string; rules: StrategyRule[] }
   default_symbol: string | null
   default_timeframe: string
   timeframes: string[]
@@ -264,6 +264,8 @@ export interface CatalogStrategy {
   backtest_fixed_size_only?: boolean
   backtest_option_shorts?: boolean
   backtest_option_pair?: boolean
+  backtest_weekly_options?: boolean
+  backtest_spot_five_second?: boolean
   backtest_option_note?: string | null
   /** Modeled commission per unit per order. */
   backtest_commission_per_unit: number

@@ -112,7 +112,7 @@ export function loadOptionExpiries(accountId: number, symbol: string) {
   }))
 }
 
-export type OptionReplay = { option_expiry: string; option_lots: number }
+export type OptionReplay = { option_expiry?: string; option_lots: number }
 
 export function loadPerformance(key: string, accountId: number, symbol: string, timeframe: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, options?: OptionReplay) {
   return unwrap<Performance>(
