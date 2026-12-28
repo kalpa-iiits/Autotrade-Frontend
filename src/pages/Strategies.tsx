@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, NIFTY_GREEN_CANDLE_ARM, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -105,8 +105,8 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
     catalogDeploymentKey(i) === s.key && i.status === 'running',
   ).length
   const report = `/strategies/${s.key}`
-  const description = pairName ? s.opening_option_details?.description ?? pairName : s.description
-  const tags = pairName ? ['NIFTY Options', 'Buy only', 'Live ticks'] : s.tags
+  const description = pairName ? s.opening_option_details?.description ?? pairName : s.green_option_arm?.description ?? s.description
+  const tags = pairName ? ['NIFTY Options', 'Buy only', 'Live ticks'] : s.green_option_arm ? ['NIFTY Options', 'Long only'] : s.tags
   return (
     <section className="card library-card" onClick={() => navigate(report)}>
       <div className="library-info">
@@ -309,6 +309,9 @@ function InstanceCard({
   const blocked = needsLogin(account)
   const referenceDerivatives = !!auto || isOpeningReferenceDerivatives(inst.deployment_key)
   const deploymentKey = catalogDeploymentKey(inst)
+  const detailParams = new URLSearchParams({ symbol: inst.symbol, tf: inst.timeframe })
+  if (!auto && openingOptionPairName(deploymentKey)) detailParams.set('mode', 'manual')
+  if (inst.deployment_key === NIFTY_GREEN_CANDLE_ARM) detailParams.set('mode', 'paper')
 
   async function act(fn: () => Promise<void>) {
     setBusy(true)
@@ -379,7 +382,7 @@ function InstanceCard({
     <section className="card strategy-card">
       <div className="instance-main">
         <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-          <h3 className="ellipsis"><Link to={`/strategies/${deploymentKey}?symbol=${encodeURIComponent(inst.symbol)}&tf=${inst.timeframe}${!auto && openingOptionPairName(deploymentKey) ? '&mode=manual' : ''}`} className="plain-link">{inst.label}</Link></h3>
+          <h3 className="ellipsis"><Link to={`/strategies/${deploymentKey}?${detailParams}`} className="plain-link">{inst.label}</Link></h3>
         </div>
         <p className="small muted instance-desc">{inst.description}</p>
         <div className="actions">

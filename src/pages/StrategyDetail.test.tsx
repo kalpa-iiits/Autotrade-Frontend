@@ -108,13 +108,15 @@ describe('strategy deployment access', () => {
     expect(deploymentPanelMode({ backtest_only: false, paper_only: false }, live)).toBe('deploy')
   })
 
-  it.each(['paper', 'fyers'])('shows Spot and Options for the green-candle strategy on %s', async (broker) => {
+  it.each(['paper', 'zerodha', 'fyers', 'arrow'])('shows the same CE + PE rules and tester on %s', async (broker) => {
     selectedBroker.name = broker
     const key = 'nifty-red-candle-short'
+    const testerSymbol = broker === 'zerodha' ? 'NSE:NIFTY 50' : 'NSE:NIFTY50-INDEX'
     const catalog: CatalogStrategy = {
       key, label: 'NIFTY 09:25 Green-Candle Arm', strategy: 'nifty_red_candle_short',
       description: 'Buy NIFTY after a green candle.',
-      tags: [], rules: [], params: [], paper_only: true, backtest_only: false, default_timeframe: '1m',
+      tags: [], rules: [{ kind: 'exit', title: 'Trade exits', conditions: ['The spot paper target is 40 points.'] }],
+      params: [], paper_only: true, backtest_only: false, default_timeframe: '1m',
       timeframes: ['1m'], default_symbol: 'NSE:NIFTY50-INDEX', backtest_symbol: 'NSE:NIFTY50-INDEX',
       quantity: 1, max_order_qty: 1, max_position: 1, max_orders_per_day: 1_000, capital_sizing: false,
       backtest_fixed_quantity: 65, execution_quantity_locked: true, backtest_fixed_size_only: true,
@@ -123,12 +125,17 @@ describe('strategy deployment access', () => {
       backtest_initial_capital: null,
       backtest_note: 'Buy NIFTY spot after a red one-minute candle of at least 4 index points.',
       backtest_commission_per_unit: 0,
+      green_option_arm: {
+        key: 'nifty-green-candle-option-arm', brokers: ['fyers', 'arrow'], max_units: 1800,
+        description: 'Buy a NIFTY call or put after a red premium candle.',
+        rules: [{ kind: 'exit', title: 'Premium exits', conditions: ['Start with an 8-point stop and trail after +40.'] }],
+      },
     }
     const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
     const stats = { trades: 0, wins: 0, win_rate: null, net_pnl: 123.45, net_pnl_pct: 0.02,
       profit_factor: null, max_drawdown: 0, max_drawdown_pct: 0 } as TesterStats
     const report: Performance = {
-      deployment_key: key, symbol: 'NSE:NIFTY50-INDEX', timeframe: '1m',
+      deployment_key: key, symbol: testerSymbol, timeframe: '1m',
       capital: 500000, size_pct: 100, fixed_quantity: 65, commission_per_unit: 0, pnl_basis: 'gross',
       start: '2026-12-01', end: '2026-12-24', data_from: '2026-12-01T09:15:00+05:30',
       data_to: '2026-12-24T15:29:00+05:30', candles: 6750, blocked_signals: 0,
@@ -159,15 +166,24 @@ describe('strategy deployment access', () => {
       </MemoryRouter>)
 
       expect(await screen.findByRole('img', { name: 'Performance chart for 0 trades' })).toBeInTheDocument()
+      expect(screen.getByText('Buy a NIFTY call or put after a red premium candle.')).toBeInTheDocument()
+      expect(screen.getByText('Start with an 8-point stop and trail after +40.')).toBeInTheDocument()
+      expect(screen.queryByText('The spot paper target is 40 points.')).not.toBeInTheDocument()
+      if (broker === 'paper' || broker === 'zerodha') {
+        expect(screen.getByRole('heading', { name: 'Options broker required' })).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Arm Auto CE + PE' })).not.toBeInTheDocument()
+      } else {
+        expect(screen.getByRole('button', { name: 'Arm Auto CE + PE' })).toBeInTheDocument()
+      }
       expect(screen.getByText('+123.45')).toBeInTheDocument()
       expect(screen.getByText('Gross P&L')).toBeInTheDocument()
       expect(screen.getByText(/red one-minute candle of at least 4 index points/)).toBeInTheDocument()
       expect(screen.getByText(/simulated fills from observed five-second NIFTY 50 index prices/)).toBeInTheDocument()
-      expect(screen.getByLabelText('Instrument')).toHaveTextContent('NSE:NIFTY50-INDEX')
+      expect(screen.getByLabelText('Instrument')).toHaveTextContent(testerSymbol)
       expect(screen.getByRole('button', { name: 'Spot' })).toHaveAttribute('aria-pressed', 'true')
       expect(screen.queryByRole('button', { name: 'Saved 2026 replay' })).not.toBeInTheDocument()
       expect(loadPerformance).toHaveBeenCalledWith(
-        key, 1, 'NSE:NIFTY50-INDEX', '1m', expect.anything(), 500000, 100, 65, undefined,
+        key, 1, testerSymbol, '1m', expect.anything(), 500000, 100, 65, undefined,
       )
       fireEvent.click(screen.getByTitle('Initial capital and order size'))
       const units = screen.getByRole('textbox', { name: 'Units per trade' })
@@ -181,7 +197,7 @@ describe('strategy deployment access', () => {
       fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-24' } })
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
       await waitFor(() => expect(loadPerformance).toHaveBeenCalledWith(
-        key, 1, 'NSE:NIFTY50-INDEX', '1m',
+        key, 1, testerSymbol, '1m',
         { start: '2026-12-01', end: '2026-12-24' }, 1_000_000, 100, 2, undefined,
       ))
 
@@ -190,7 +206,7 @@ describe('strategy deployment access', () => {
       expect(screen.getByText(/Replay the live red-candle premium trailing rules/)).toBeInTheDocument()
       expect(screen.queryByRole('combobox', { name: 'Option expiry' })).not.toBeInTheDocument()
       await waitFor(() => expect(loadPerformance).toHaveBeenCalledWith(
-        key, 1, 'NSE:NIFTY50-INDEX', '1m',
+        key, 1, testerSymbol, '1m',
         { start: '2026-12-01', end: '2026-12-24' }, 1_000_000, 100, 2,
         { option_lots: 1 },
       ))
@@ -198,7 +214,10 @@ describe('strategy deployment access', () => {
       expect(await screen.findByText('25,450 PE · ATM +200')).toBeInTheDocument()
       expect(screen.getByText('ATM 25,250 · Spot 25,263.50')).toBeInTheDocument()
       expect(screen.getByRole('columnheader', { name: 'Premium' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Arm paper strategy' })).not.toBeInTheDocument()
       if (broker === 'paper') {
+        fireEvent.click(screen.getByRole('link', { name: 'Open the NIFTY spot paper strategy' }))
+        expect(await screen.findByText('The spot paper target is 40 points.')).toBeInTheDocument()
         const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: { id: 42, status: 'running' }, response: new Response() })
         try {
           fireEvent.click(screen.getByRole('button', { name: 'Arm paper strategy' }))
@@ -210,8 +229,6 @@ describe('strategy deployment access', () => {
         } finally {
           post.mockRestore()
         }
-      } else {
-        expect(screen.queryByRole('button', { name: 'Arm paper strategy' })).not.toBeInTheDocument()
       }
     } finally {
       vi.mocked(loadPerformance).mockReset()

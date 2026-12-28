@@ -39,15 +39,18 @@ export default function StrategyDetail() {
         condition.replace(/fresh (?:FYERS|streaming) quote/, `fresh ${quoteBroker} quote`)),
     })) : autoDetails.rules,
   } : item.data
-  const greenArm = s?.green_option_arm
+  const paperSpotView = key === NIFTY_GREEN_CANDLE_ARM && params.get('mode') === 'paper'
+  const greenArm = paperSpotView ? undefined : s?.green_option_arm
   const liveOptions = Boolean(account && greenArm?.brokers.includes(account.broker))
-  const deploymentMode = liveOptions ? 'deploy' : s ? deploymentPanelMode(s, account) : 'none'
-  const details = liveOptions && s && greenArm ? {
+  const deploymentMode = greenArm ? (liveOptions ? 'deploy' : 'options-broker-required')
+    : s ? deploymentPanelMode(s, account) : 'none'
+  const details = s && greenArm ? {
     ...s, tags: ['NIFTY Options', 'Long only'], rules: greenArm.rules,
     description: greenArm.description ?? 'Buy one ITM NIFTY call or put using its premium chart.',
   } : s
   const showDetails = !pairName || !!autoDetails
   const tester = pairName ? autoDetails?.tester : s
+  const deployView = pairName ? 'auto' : paperSpotView ? 'paper' : 'manual'
 
   return (
     <Page
@@ -55,7 +58,7 @@ export default function StrategyDetail() {
         <span className="row" style={{ gap: 10 }}>
           <Link to="/strategies" className="muted" style={{ textDecoration: 'none', fontWeight: 400 }}>Strategies</Link>
           <span className="faint" style={{ fontWeight: 400 }}>/</span>
-          <span className="mono">{pairName ?? s?.label ?? key}</span>
+          <span className="mono">{pairName ?? s?.label ?? key}{paperSpotView && ' · Spot Paper'}</span>
         </span>
       }
       sub={details && showDetails ? <Intro s={details} /> : undefined}
@@ -67,14 +70,20 @@ export default function StrategyDetail() {
         <>
           {deploymentMode === 'backtest-only' && <BacktestOnlyPanel s={s} />}
           {deploymentMode === 'paper-only' && <PaperOnlyPanel account={account} arm={s.key === NIFTY_GREEN_CANDLE_ARM} />}
-          {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${pairName ? 'auto' : 'manual'}`} s={s} account={account} pairName={pairName} liveOptions={liveOptions} />}
+          {deploymentMode === 'options-broker-required' && greenArm && (
+            <Card title="Options broker required" actions={<Link to="/accounts">Open broker accounts</Link>}>
+              <p className="small muted">To arm the CE + PE strategy, select an account with {greenArm.brokers.map(brokerTitle).join(' or ')}.</p>
+              {account?.broker === 'paper' && <Link className="small" to="?mode=paper">Open the NIFTY spot paper strategy</Link>}
+            </Card>
+          )}
+          {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${deployView}`} s={s} account={account} pairName={pairName} liveOptions={liveOptions} />}
           {pairName && (!account || !tester) && (
             <Suspense fallback={<Card title="Backtest data">Loading the NIFTY spot replay…</Card>}>
               <NiftySpotBacktest />
             </Suspense>
           )}
           {tester && account && <StrategyTester key={`tester-${account.id}-${tester.key}`} s={tester} account={account} />}
-          {!account && <NeedAccount />}
+          {!account && deploymentMode !== 'options-broker-required' && <NeedAccount />}
           {showDetails && details && (
             <div className="split even" style={{ alignItems: 'start' }}>
               <Rules s={details} />
@@ -89,6 +98,7 @@ export default function StrategyDetail() {
               </div>
             </Card>
           )}
+          {paperSpotView && <Link to={`/strategies/${s.key}`}>Open the CE + PE strategy</Link>}
         </>
       )}
     </Page>
