@@ -17,6 +17,7 @@ function hasOptionsReplay(s: CatalogStrategy) {
 function useTesterParams(s: CatalogStrategy, account: Account) {
   const [params, setParams] = useSearchParams()
   const mode = hasOptionsReplay(s) && params.get('market') === 'options' ? 'options' : 'spot'
+  const fixedSymbol = (mode === 'options' ? s.backtest_option_symbol : null) ?? s.backtest_symbol
   const defaultRange = mode === 'options' ? s.backtest_weekly_options ? '1M' : '1W'
     : s.backtest_spot_five_second ? '1M' : DEFAULT_RANGE
   const preset = (params.get('range') ?? (params.get('start') ? 'custom' : defaultRange)) as RangePreset | 'custom'
@@ -33,7 +34,8 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
     defaultRange,
     expiry: params.get('expiry'),
     lots: Number.isSafeInteger(lots) && lots > 0 ? lots : 1,
-    symbol: (!s.backtest_symbol && params.get('symbol')) || testSymbol(account, s),
+    fixedSymbol,
+    symbol: (!fixedSymbol && params.get('symbol')) || testSymbol(account, { backtest_symbol: fixedSymbol }),
     timeframe: s.timeframes.includes(params.get('tf') ?? '') ? params.get('tf')! : testTimeframe(s),
     preset,
     range,
@@ -58,21 +60,24 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const t = useTesterParams(s, account)
   const blocked = needsLogin(account)
   const optionsMode = t.mode === 'options'
-  const pairReplay = Boolean(s.backtest_option_pair)
-  const weeklyReplay = Boolean(s.backtest_weekly_options)
+  const dateBasedExpiry = optionsMode && Boolean(s.backtest_option_symbol)
+  const pairReplay = Boolean(s.backtest_option_pair) || dateBasedExpiry
+  const weeklyReplay = Boolean(s.backtest_weekly_options) && (!dateBasedExpiry || !t.expiry)
   const spotSeconds = !optionsMode && s.backtest_spot_five_second
   const secondsReplay = Boolean(spotSeconds || (optionsMode && weeklyReplay && !pairReplay))
   const optionNote = s.backtest_option_note ?? (pairReplay
     ? 'Each selected contract trades on its own historical premium candles.'
     : 'NIFTY spot signals priced with historical option premiums.')
-  const canLoadOptions = optionsMode && !weeklyReplay && !blocked && account.broker !== 'paper'
-  const chainKey = `${account.id}:${t.symbol}`
+  const canLoadOptions = optionsMode && (dateBasedExpiry || !weeklyReplay) && !blocked
+  const asOf = dateBasedExpiry ? t.range.start : undefined
+  const chainKey = `${account.id}:${t.symbol}:${asOf ?? ''}`
   const chain = useLoad(
-    async () => canLoadOptions ? { key: chainKey, expiries: await loadOptionExpiries(account.id, t.symbol) } : undefined,
+    async () => canLoadOptions ? { key: chainKey, expiries: await loadOptionExpiries(account.id, t.symbol, asOf) } : undefined,
     [canLoadOptions, chainKey],
   )
   const expiries = chain.data?.key === chainKey ? chain.data.expiries : undefined
-  const expiry = t.expiry ?? expiries?.[0]
+  const expiry = dateBasedExpiry ? t.expiry
+    : t.expiry && expiries?.includes(t.expiry) ? t.expiry : expiries?.[0]
   const options: OptionReplay | undefined = !optionsMode ? undefined : weeklyReplay
     ? { option_lots: t.lots }
     : expiry && expiries?.includes(expiry) ? { option_expiry: expiry, option_lots: t.lots } : undefined
@@ -106,7 +111,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
         {hasOptionsReplay(s) && <Seg label="Backtest market" value={t.mode}
           options={[{ value: 'spot', label: 'Spot' }, { value: 'options', label: 'Options' }]}
           onChange={(mode) => t.set({ market: mode === 'options' ? mode : null })} />}
-        {s.backtest_symbol ? (
+        {t.fixedSymbol ? (
           <div className="tester-fixed-symbol" aria-label="Instrument">
             <Icon name="search" size={15} className="muted" /><span className="mono">{t.symbol}</span>
           </div>
@@ -115,8 +120,14 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             includeDerivatives={!optionsMode} onPick={(symbol) => t.set({ symbol, expiry: null })} />
         )}
         {canLoadOptions && (
-          <select aria-label="Option expiry" value={options?.option_expiry ?? ''} onChange={(e) => t.set({ expiry: e.target.value })} disabled={!expiries?.length}>
-            {!options && <option value="" disabled>{chain.loading ? 'Loading expiries…' : 'Select expiry'}</option>}
+          <select aria-label="Option expiry" value={(dateBasedExpiry ? t.expiry : options?.option_expiry) ?? ''}
+            onChange={(e) => t.set({ expiry: e.target.value || null })} disabled={!dateBasedExpiry && !expiries?.length}>
+            {dateBasedExpiry
+              ? <option value="">Auto · Upcoming expiry each week</option>
+              : !options && <option value="" disabled>{chain.loading ? 'Loading expiries…' : 'Select expiry'}</option>}
+            {dateBasedExpiry && t.expiry && !expiries?.includes(t.expiry) && <option value={t.expiry} disabled>
+              {fmtDate(t.expiry)} expiry · {chain.loading ? 'Loading…' : 'Unavailable'}
+            </option>}
             {expiries?.map((date) => <option key={date} value={date}>{fmtDate(date)} expiry</option>)}
           </select>
         )}
@@ -131,7 +142,11 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             </div>
           )}
         </Dropdown>
-        <RangePicker key={`${t.range.start}-${t.range.end}`} preset={t.preset} range={t.range} onPick={(preset, range) => t.set(preset === 'custom' ? { range: null, start: range.start, end: range.end } : { range: preset === t.defaultRange ? null : preset, start: null, end: null })} />
+        <RangePicker key={`${t.range.start}-${t.range.end}`} preset={t.preset} range={t.range} onPick={(preset, range) => {
+          const dates = preset === 'custom' ? { range: null, start: range.start, end: range.end }
+            : { range: preset === t.defaultRange ? null : preset, start: null, end: null }
+          t.set(dateBasedExpiry ? { ...dates, expiry: null } : dates)
+        }} />
         <CapitalPicker
           key={`${t.mode}-${t.capital}-${t.sizePct}-${optionsMode ? t.lots : t.fixedQty}`}
           capital={t.capital}
@@ -155,7 +170,10 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
 
       {!optionsMode && s.backtest_note && <Note tone="warn">{s.backtest_note}</Note>}
       {blocked && <Note tone="warn">Log in to {brokerTitle(account.broker)} on the Accounts page to load its price history for the tester.</Note>}
-      {account.broker === 'paper' && !secondsReplay && !(optionsMode && weeklyReplay) && <Note tone="warn">{optionsMode ? 'Select a connected Fyers or Zerodha account to load listed expiries and premium history.' : 'Paper-account history is synthetic test data, not NSE market data. Its performance cannot match TradingView; use a connected Fyers or Zerodha account for a market-data comparison.'}</Note>}
+      {account.broker === 'paper' && !secondsReplay && !(optionsMode && weeklyReplay) &&
+        <Note tone="warn">{dateBasedExpiry
+          ? 'The tester uses archived option history where available and Zerodha for other listed contracts.'
+          : 'The paper tester uses historical prices from your connected Zerodha account.'}</Note>}
       {canLoadOptions && <ErrorBox error={chain.error} />}
       {canLoadOptions && !chain.loading && expiries?.length === 0 && <Note tone="warn">The broker has no listed option expiries for {shortSymbol(t.symbol)}.</Note>}
       {ready && <ErrorBox error={perf.error} />}
@@ -163,7 +181,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
         <div className="tester-loading muted small">
           {optionsMode
             ? weeklyReplay ? secondsReplay ? 'Loading traded five-second CE and PE history…' : 'Loading CE and PE history across expiries…'
-            : pairReplay ? `Loading the selected CE and PE premium history from ${brokerTitle(account.broker)}…`
+            : pairReplay ? `Loading the selected CE and PE premium history from ${account.broker === 'paper' ? 'Zerodha' : brokerTitle(account.broker)}…`
               : `Loading ${shortSymbol(t.symbol)} spot and option history from ${brokerTitle(account.broker)}…`
             : spotSeconds ? 'Loading five-second NIFTY spot prices…'
             : `Pulling 1-minute history for ${shortSymbol(t.symbol)} from ${account.broker === 'paper' ? 'the paper broker' : brokerTitle(account.broker)} and running the strategy on ${t.timeframe}…`}

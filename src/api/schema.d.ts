@@ -2295,6 +2295,7 @@ export interface operations {
             query: {
                 account_id: number;
                 symbol: string;
+                as_of?: string | null;
             };
             header?: {
                 authorization?: string | null;

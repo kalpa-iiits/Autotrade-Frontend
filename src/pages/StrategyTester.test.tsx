@@ -2,14 +2,42 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 import type { Account, CatalogStrategy, Performance, TesterStats } from '../api/types'
-import { loadPerformance, searchInstruments } from '../strategies'
+import { loadOptionExpiries, loadPerformance, searchInstruments } from '../strategies'
 import StrategyTester from './StrategyTester'
 
 vi.mock(import('../strategies'), async (importOriginal) => ({
   ...await importOriginal(),
   searchInstruments: vi.fn(),
   loadPerformance: vi.fn(),
+  loadOptionExpiries: vi.fn(),
 }))
+
+it('defaults the 5 EMA options tester to weekly rollover and allows a fixed expiry', async () => {
+  const account = { id: 7, broker: 'paper' } as Account
+  const strategy = {
+    key: '5-ema', default_timeframe: '1m', timeframes: ['1m'],
+    backtest_weekly_options: true, backtest_option_symbol: 'NSE:NIFTY50-INDEX',
+  } as CatalogStrategy
+  vi.mocked(loadOptionExpiries).mockResolvedValue(['2026-12-15', '2026-12-22'])
+  render(
+    <MemoryRouter initialEntries={['/?market=options&symbol=NFO%3ANIFTY25100CE&lots=2&start=2026-12-14&end=2026-12-14']}>
+      <StrategyTester s={strategy} account={account} />
+    </MemoryRouter>,
+  )
+
+  const expiry = await screen.findByRole('combobox', { name: 'Option expiry' })
+  expect(expiry).toHaveValue('')
+  expect(screen.getByRole('option', { name: /Upcoming expiry each week/ })).toBeInTheDocument()
+  expect(screen.getByLabelText('Instrument')).toHaveTextContent('NSE:NIFTY50-INDEX')
+  expect(loadOptionExpiries).toHaveBeenCalledWith(7, 'NSE:NIFTY50-INDEX', '2026-12-14')
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ option_lots: 2 }))
+  await screen.findByRole('option', { name: /22 Dec/ })
+  fireEvent.change(expiry, { target: { value: '2026-12-22' } })
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8])
+    .toEqual({ option_expiry: '2026-12-22', option_lots: 2 }))
+  fireEvent.change(expiry, { target: { value: '' } })
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ option_lots: 2 }))
+})
 
 it.each([
   ['fyers', 'NSE:NIFTY50-INDEX'],

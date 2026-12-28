@@ -252,6 +252,8 @@ export interface CatalogStrategy {
   backtest_note: string | null
   /** Fixed signal instrument, in FYERS notation, when the tester cannot use other charts. */
   backtest_symbol?: string | null
+  /** Fixed underlying used only by the options tester. */
+  backtest_option_symbol?: string | null
   /** True for research/replay artifacts that can be tested but never sent to a broker. */
   backtest_only: boolean
   /** True when instances may be created and started on paper accounts only. */

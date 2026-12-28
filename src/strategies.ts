@@ -107,9 +107,9 @@ function sizing(sizePct: number, fixedQty: number | null) {
   return fixedQty ? { size_mode: 'fixed' as const, quantity: fixedQty, size_pct: sizePct } : { size_mode: 'pct' as const, size_pct: sizePct }
 }
 
-export function loadOptionExpiries(accountId: number, symbol: string) {
+export function loadOptionExpiries(accountId: number, symbol: string, asOf?: string) {
   return unwrap<string[]>(api.GET('/api/strategies/option-expiries', {
-    params: { query: { account_id: accountId, symbol } },
+    params: { query: { account_id: accountId, symbol, as_of: asOf } },
   }))
 }
 
