@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { NIFTY_GREEN_CANDLE_ARM, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { EMA5_DEPLOYMENT, NIFTY_GREEN_CANDLE_ARM, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 
@@ -245,6 +245,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
+  const includeDerivatives = referenceDerivatives || s.key === EMA5_DEPLOYMENT
   const spotArm = s.key === NIFTY_GREEN_CANDLE_ARM && account.broker === 'paper'
   const optionArm = liveOptions ? s.green_option_arm : undefined
   const autoPair = Boolean(pairName || optionArm)
@@ -382,8 +383,8 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
               Instrument
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
                 listId={`deploy-instruments-${s.key}`}
-                includeOptions={referenceDerivatives}
-                includeFutures={referenceDerivatives} derivativesOnly={referenceDerivatives}
+                includeOptions={includeDerivatives}
+                includeFutures={includeDerivatives} derivativesOnly={referenceDerivatives}
                 placeholder={referenceDerivatives ? 'Search futures or options' : undefined} />
               {symbol && <span className="field-note">{symbolKind(symbol)}</span>}
               {referenceDerivatives && <span className="field-note">The reference is the selected contract’s 100-period EMA on completed one-minute candles. Start before 09:20 IST.</span>}
@@ -394,7 +395,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
             </div>
           </div>
           {s.execution_quantity_locked ? <span className="small">{s.quantity} fixed {s.quantity === 1 ? 'unit' : 'units'} per trade</span>
-            : <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={referenceDerivatives} />}
+            : <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={includeDerivatives} />}
           <div className="deploy-submit">
             <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>

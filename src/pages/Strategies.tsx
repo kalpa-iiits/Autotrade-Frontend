@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, NIFTY_GREEN_CANDLE_ARM, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, EMA5_DEPLOYMENT, NIFTY_GREEN_CANDLE_ARM, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -308,6 +308,7 @@ function InstanceCard({
   const stopped = !enabled && (inst.status === 'stopped' || inst.status === 'error')
   const blocked = needsLogin(account)
   const referenceDerivatives = !!auto || isOpeningReferenceDerivatives(inst.deployment_key)
+  const includeDerivatives = referenceDerivatives || inst.deployment_key === EMA5_DEPLOYMENT
   const deploymentKey = catalogDeploymentKey(inst)
   const detailParams = new URLSearchParams({ symbol: inst.symbol, tf: inst.timeframe })
   if (!auto && openingOptionPairName(deploymentKey)) detailParams.set('mode', 'manual')
@@ -330,8 +331,8 @@ function InstanceCard({
       void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/stop', path))))
       return
     }
-    const size = auto ? sizeLabel(inst) : referenceDerivatives && inst.fixed_quantity === null
-      ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
+    const size = auto || (inst.deployment_key === EMA5_DEPLOYMENT && inst.size_mode === 'fixed') ? sizeLabel(inst)
+      : referenceDerivatives && inst.fixed_quantity === null ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     const prompt = auto
       ? `Arm ${auto.side} for 09:20 IST? With both legs armed, it can place buy orders on a 09:22 high breakout (${size} per trade) on ${where}.`
@@ -406,14 +407,14 @@ function InstanceCard({
               Symbol
               <InstrumentInput accountId={account.id} value={symbol} onChange={setSymbol}
                 listId={`edit-instruments-${inst.id}`}
-                includeOptions={referenceDerivatives}
-                includeFutures={referenceDerivatives} derivativesOnly={referenceDerivatives}
+                includeOptions={includeDerivatives}
+                includeFutures={includeDerivatives} derivativesOnly={referenceDerivatives}
                 placeholder={referenceDerivatives ? 'Search futures or options' : undefined} />
             </label>
             <span className="field-note">{symbolKind(symbol)}</span>
             <div className="caps tiny">Timeframe</div>
             <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={inst.timeframes.map((t) => ({ value: t, label: t }))} />
-            <SizingFields draft={sizing} onChange={setSizing} defaultQty={inst.quantity} cap={Math.min(inst.max_order_qty, inst.max_position)} allowCapital={inst.capital_sizing} defaultOneLot={referenceDerivatives} />
+            <SizingFields draft={sizing} onChange={setSizing} defaultQty={inst.quantity} cap={Math.min(inst.max_order_qty, inst.max_position)} allowCapital={inst.capital_sizing} defaultOneLot={includeDerivatives} />
             <div className="row">
               <button type="submit" className="primary sm" disabled={busy || !sizingValid(sizing)}>Save</button>
               <button type="button" className="sm" onClick={() => { setEditing(false); setSymbol(inst.symbol); setTimeframe(inst.timeframe); setSizing(sizingDraft(inst)) }}>Cancel</button>
@@ -565,7 +566,7 @@ function QuantityModal({
 
 function sizeLabel(inst: Instance): string {
   if (inst.size_mode === 'capital') return `${fmtCompact(inst.capital_per_trade ?? 0)}/trade`
-  if ((inst.opening_option || isOpeningReferenceDerivatives(inst.deployment_key)) &&
+  if ((inst.opening_option || inst.deployment_key === EMA5_DEPLOYMENT || isOpeningReferenceDerivatives(inst.deployment_key)) &&
       inst.fixed_quantity === null && inst.sized_quantity === null) {
     const quantity = inst.opening_option ? openingQuantityValue(inst) : ''
     return quantity ? `~${fmtQty(Number(quantity))} units` : '1 contract lot'
@@ -576,7 +577,7 @@ function sizeLabel(inst: Instance): string {
 
 function sizeHint(inst: Instance): string {
   if (inst.opening_option) return `${sizeLabel(inst)} per entry`
-  if (isOpeningReferenceDerivatives(inst.deployment_key) &&
+  if ((inst.deployment_key === EMA5_DEPLOYMENT || isOpeningReferenceDerivatives(inst.deployment_key)) &&
       inst.fixed_quantity === null && inst.sized_quantity === null) return 'One exchange lot per trade'
   if (inst.size_mode !== 'capital') return `Fixed: ${fmtQty(inst.sized_quantity ?? inst.quantity)} units per trade`
   const at = inst.sized_quantity !== null && inst.last_price ? ` — ${fmtQty(inst.sized_quantity)} units at ${fmtNum(inst.last_price)}` : ''

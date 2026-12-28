@@ -4,6 +4,7 @@ import type { Account, CatalogList, CatalogStrategy, Instance, InstrumentSuggest
 import { istDay } from './components/ui'
 
 export const DEFAULT_CAPITAL = 500_000
+export const EMA5_DEPLOYMENT = '5-ema'
 export const NIFTY_GREEN_CANDLE_ARM = 'nifty-red-candle-short'
 export const OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT = 'nifty-open-reference-futures-1pt'
 const OPENING_OPTION_PAIR_DEPLOYMENT = 'nifty-open-reference-futures-1pt-tp50'
