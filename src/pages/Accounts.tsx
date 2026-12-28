@@ -195,7 +195,7 @@ function AccountCard({
   const idField = a.credentials ? Object.entries(a.credentials).find(([, v]) => v && v !== 'set') : undefined
   const left = minutesToIstMidnight(now)
   const status = paper ? (
-    <><span className="dot good" /> <span className="pos">Connected</span><span className="muted"> · always on, no login needed</span></>
+    <span className="muted">Live prices require a logged-in Zerodha account.</span>
   ) : pending ? (
     <><span className="dot warn" /> <span className="warn">{a.last_login_date ? 'Session expired' : 'Not logged in'}</span><span className="muted"> · {a.last_login_date ? `last login ${fmtDate(a.last_login_date).slice(0, -5)}` : 'log in to start'}</span></>
   ) : conn?.connected ? (
@@ -211,7 +211,7 @@ function AccountCard({
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="ellipsis" style={{ fontWeight: 600, fontSize: 15 }}>{a.label}</div>
           <div className="small muted ellipsis">
-            {paper ? 'Paper trading · simulated fills' : `Live broker · ${idField ? `${label(idField[0]).toLowerCase()} ${idField[1]}` : brokerTitle(a.broker)}`}
+            {paper ? 'Paper trading · Zerodha prices' : `Live broker · ${idField ? `${label(idField[0]).toLowerCase()} ${idField[1]}` : brokerTitle(a.broker)}`}
           </div>
         </div>
         {isCurrent ? <Pill tone="info">Active</Pill> : !paper && <span className="tag live">LIVE</span>}

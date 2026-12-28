@@ -362,7 +362,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
         <div>
           <h2 style={{ fontSize: 17 }}>Deploy on {account.label}</h2>
           {!autoPair && !spotArm && <p className="small muted" style={{ marginTop: 4 }}>
-            Added stopped. Once started, it places {s.paper_only ? 'simulated paper orders' : 'real orders'} on this account.
+            Added stopped. Once started, it places {account.broker === 'paper' ? 'simulated paper orders' : 'real orders'} on this account.
           </p>}
         </div>
         {s.key === 'nifty-max5-forward-paper' && (

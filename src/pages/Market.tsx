@@ -101,10 +101,11 @@ function AccountMarket({ account }: { account: Account }) {
   }
 
   const streaming = state === 'open'
+  const source = account.broker === 'paper' ? 'Zerodha' : account.label
   return (
     <Page
       title="Market"
-      sub={`Live prices from ${account.label} · ticks as they arrive`}
+      sub={`Live prices from ${source}`}
       band
       actions={
         <>

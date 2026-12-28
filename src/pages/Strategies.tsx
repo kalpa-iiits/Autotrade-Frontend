@@ -252,12 +252,12 @@ function RealOrdersNote({ account }: { account: Account }) {
       </span>
       <div className="grow" style={{ minWidth: 280 }}>
         <div className="row" style={{ marginBottom: 4 }}>
-          <b>Running strategies place real orders</b>
+          <b>{paper ? 'Running strategies place simulated orders' : 'Running strategies place real orders'}</b>
           {paper ? <Pill tone="warn">Paper account</Pill> : <Pill tone="bad">Live orders</Pill>}
         </div>
         <div className="small muted">
           {paper
-            ? <>This is a paper account: its orders are simulated with virtual cash, nothing reaches a broker.</>
+            ? <>Paper strategies use Zerodha prices and virtual cash.</>
             : <>Every running strategy sends its orders to {account.label}. To try one without real money, run it on a paper account.</>}
         </div>
       </div>
