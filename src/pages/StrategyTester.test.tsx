@@ -12,6 +12,64 @@ vi.mock(import('../strategies'), async (importOriginal) => ({
   loadOptionExpiries: vi.fn(),
 }))
 
+it('starts the long-only NIFTY tester at 65 units and applies an edited quantity', async () => {
+  const account = { id: 7, broker: 'paper' } as Account
+  const strategy = {
+    key: 'nifty-ema200-tp28', default_timeframe: '5s', timeframes: ['5s'],
+    backtest_spot_five_second: true,
+    backtest_fixed_quantity: 65, backtest_fixed_size_only: true, backtest_quantity_locked: false,
+  } as CatalogStrategy
+  render(<MemoryRouter><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[7]).toBe(65))
+  fireEvent.click(screen.getByRole('button', { name: /65 units per trade/ }))
+  const quantity = screen.getByRole('textbox', { name: 'Units per trade' })
+  expect(quantity).toHaveValue('65')
+  fireEvent.change(quantity, { target: { value: '130' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[7]).toBe(130))
+  expect(screen.getByRole('button', { name: /130 units per trade/ })).toBeInTheDocument()
+})
+
+it('lets the long-only tester replay the selected instrument', async () => {
+  const account = { id: 7, broker: 'zerodha' } as Account
+  const strategy = {
+    key: 'nifty-ema200-tp28', default_timeframe: '5s', timeframes: ['5s'], backtest_spot_five_second: true,
+  } as CatalogStrategy
+  const symbol = 'NFO:NIFTY26DEC25200CE'
+  vi.mocked(searchInstruments).mockResolvedValue([
+    { symbol, ticker: 'NIFTY', name: 'NIFTY December 25200 CE', kind: 'option' },
+  ])
+  render(<MemoryRouter><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  const input = screen.getByRole('combobox', { name: 'Instrument' })
+  expect(input).toHaveValue('NSE:NIFTY 50')
+  fireEvent.focus(input)
+  fireEvent.click(await screen.findByRole('option', { name: /25200 CE/ }))
+  expect(screen.getByRole('combobox', { name: 'Instrument' })).toHaveValue(symbol)
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(symbol))
+})
+
+it('automatically replays 200-point ITM options in the five-second tester', async () => {
+  const account = { id: 7, broker: 'paper' } as Account
+  const strategy = {
+    key: 'nifty-ema200-tp28', default_timeframe: '5s', timeframes: ['5s'],
+    backtest_spot_five_second: true, backtest_weekly_options: true,
+    backtest_option_symbol: 'NSE:NIFTY50-INDEX',
+  } as CatalogStrategy
+  vi.mocked(loadOptionExpiries).mockResolvedValue(['2026-12-29'])
+  render(<MemoryRouter initialEntries={['/?start=2026-12-22&end=2026-12-29']}><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+  expect(screen.getByLabelText('Instrument')).toHaveTextContent('NSE:NIFTY50-INDEX')
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ option_lots: 1 }))
+  const expiry = await screen.findByRole('combobox', { name: 'Option expiry' })
+  await screen.findByRole('option', { name: /29 Dec/ })
+  fireEvent.change(expiry, { target: { value: '2026-12-29' } })
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8])
+    .toEqual({ option_expiry: '2026-12-29', option_lots: 1 }))
+})
+
 it('defaults the 5 EMA options tester to weekly rollover and allows a fixed expiry', async () => {
   const account = { id: 7, broker: 'paper' } as Account
   const strategy = {

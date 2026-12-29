@@ -268,6 +268,7 @@ export interface CatalogStrategy {
   backtest_option_pair?: boolean
   backtest_weekly_options?: boolean
   backtest_spot_five_second?: boolean
+  backtest_default_market?: 'spot' | 'options'
   backtest_option_note?: string | null
   /** Modeled commission per unit per order. */
   backtest_commission_per_unit: number
