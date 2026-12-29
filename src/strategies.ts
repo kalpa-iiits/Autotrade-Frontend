@@ -114,7 +114,7 @@ export function loadOptionExpiries(accountId: number, symbol: string, asOf?: str
 }
 
 export type OptionReplay = { option_expiry?: string; option_lots: number }
-export type ReplaySettings = Partial<OptionReplay> & { take_profit_points?: number }
+export type ReplaySettings = Partial<OptionReplay> & { take_profit_points?: number; ema_length?: number }
 
 export function loadPerformance(key: string, accountId: number, symbol: string, timeframe: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, settings?: ReplaySettings) {
   return unwrap<Performance>(

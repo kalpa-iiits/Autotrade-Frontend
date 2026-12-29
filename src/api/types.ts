@@ -262,6 +262,7 @@ export interface CatalogStrategy {
   capital_sizing: boolean
   backtest_fixed_quantity: number | null
   take_profit_points?: number | null
+  ema_length?: number | null
   execution_quantity_locked?: boolean
   backtest_quantity_locked?: boolean
   backtest_fixed_size_only?: boolean
@@ -343,6 +344,7 @@ export interface Performance {
   size_pct: number
   fixed_quantity: number | null
   take_profit_points?: number
+  ema_length?: number
   option_expiry?: string | null
   option_lots?: number | null
   /** Modeled commission per unit per order. */

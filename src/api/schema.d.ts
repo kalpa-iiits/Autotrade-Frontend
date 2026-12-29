@@ -907,6 +907,8 @@ export interface components {
             timeframe: string;
             /** Take Profit Points */
             take_profit_points?: number | null;
+            /** Ema Length */
+            ema_length?: number | null;
         };
         /** InstanceUpdate */
         InstanceUpdate: {
@@ -924,6 +926,8 @@ export interface components {
             opening_lots?: number | null;
             /** Take Profit Points */
             take_profit_points?: number | null;
+            /** Ema Length */
+            ema_length?: number | null;
         };
         /** LatencyMetric */
         LatencyMetric: {
@@ -2347,6 +2351,7 @@ export interface operations {
                 option_expiry?: string | null;
                 option_lots?: number | null;
                 take_profit_points?: number | null;
+                ema_length?: number | null;
             };
             header?: {
                 authorization?: string | null;
@@ -2392,6 +2397,7 @@ export interface operations {
                 option_expiry?: string | null;
                 option_lots?: number | null;
                 take_profit_points?: number | null;
+                ema_length?: number | null;
             };
             header?: {
                 authorization?: string | null;
