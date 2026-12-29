@@ -261,6 +261,7 @@ export interface CatalogStrategy {
   /** False when it can only be sized by fixed quantity (e.g. it trades option lots). */
   capital_sizing: boolean
   backtest_fixed_quantity: number | null
+  take_profit_points?: number | null
   execution_quantity_locked?: boolean
   backtest_quantity_locked?: boolean
   backtest_fixed_size_only?: boolean
@@ -341,6 +342,7 @@ export interface Performance {
   /** Order size, % of equity per entry; ignored when fixed_quantity is set. */
   size_pct: number
   fixed_quantity: number | null
+  take_profit_points?: number
   option_expiry?: string | null
   option_lots?: number | null
   /** Modeled commission per unit per order. */

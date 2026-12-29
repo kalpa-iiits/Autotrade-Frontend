@@ -33,6 +33,7 @@ import { DEFAULT_RANGE, EMA5_DEPLOYMENT, NIFTY_GREEN_CANDLE_ARM, catalogDeployme
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
+import { readTakeProfit, TakeProfitField } from '../components/TakeProfitField'
 
 export default function Strategies() {
   const account = useCurrentAccount()
@@ -299,6 +300,9 @@ function InstanceCard({
   const [symbol, setSymbol] = useState(inst.symbol)
   const [timeframe, setTimeframe] = useState(inst.timeframe)
   const [sizing, setSizing] = useState<SizingDraft>(sizingDraft(inst))
+  const savedTakeProfit = typeof inst.params?.take_profit_points === 'number' ? inst.params.take_profit_points : null
+  const [takeProfit, setTakeProfit] = useState(savedTakeProfit?.toString() ?? '')
+  const target = readTakeProfit(takeProfit)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const path = { params: { path: { instance_id: inst.id } } }
@@ -311,6 +315,7 @@ function InstanceCard({
   const includeDerivatives = referenceDerivatives || inst.deployment_key === EMA5_DEPLOYMENT
   const deploymentKey = catalogDeploymentKey(inst)
   const detailParams = new URLSearchParams({ symbol: inst.symbol, tf: inst.timeframe })
+  if (savedTakeProfit != null) detailParams.set('tp', String(savedTakeProfit))
   if (!auto && openingOptionPairName(deploymentKey)) detailParams.set('mode', 'manual')
   if (inst.deployment_key === NIFTY_GREEN_CANDLE_ARM) detailParams.set('mode', 'paper')
 
@@ -343,9 +348,11 @@ function InstanceCard({
 
   function save(e: FormEvent) {
     e.preventDefault()
+    if (savedTakeProfit != null && target == null) return
     void act(async () => {
       const updated = await unwrap<Instance & { warning?: string | null }>(
-        api.PATCH('/api/strategies/{instance_id}', { ...path, body: { symbol: symbol.trim(), timeframe, ...sizingBody(sizing) } }),
+        api.PATCH('/api/strategies/{instance_id}', { ...path, body: { symbol: symbol.trim(), timeframe, ...sizingBody(sizing),
+          ...(target != null && target !== savedTakeProfit ? { take_profit_points: target } : {}) } }),
       )
       onChange(updated)
       setEditing(false)
@@ -391,7 +398,10 @@ function InstanceCard({
           {!auto?.retired && (auto || !referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
             Edit quantity
           </button>}
-          {!auto && <button className="sm" disabled={busy || !stopped} onClick={() => setEditing(!editing)} title={stopped ? 'Change symbol or timeframe' : 'Stop it first'}>
+          {!auto && <button className="sm" disabled={busy || !stopped} onClick={() => {
+            if (!editing) setTakeProfit(savedTakeProfit?.toString() ?? '')
+            setEditing(!editing)
+          }} title={stopped ? 'Change strategy setup' : 'Stop it first'}>
             Edit setup
           </button>}
           <button className="link danger small" disabled={busy || !stopped} onClick={remove} title={stopped ? '' : 'Stop it first'}>
@@ -415,8 +425,9 @@ function InstanceCard({
             <div className="caps tiny">Timeframe</div>
             <Seg label="Timeframe" mono value={timeframe} onChange={setTimeframe} options={inst.timeframes.map((t) => ({ value: t, label: t }))} />
             <SizingFields draft={sizing} onChange={setSizing} defaultQty={inst.quantity} cap={Math.min(inst.max_order_qty, inst.max_position)} allowCapital={inst.capital_sizing} defaultOneLot={includeDerivatives} />
+            {savedTakeProfit != null && <TakeProfitField value={takeProfit} onChange={setTakeProfit} />}
             <div className="row">
-              <button type="submit" className="primary sm" disabled={busy || !sizingValid(sizing)}>Save</button>
+              <button type="submit" className="primary sm" disabled={busy || !sizingValid(sizing) || (savedTakeProfit != null && target == null)}>Save</button>
               <button type="button" className="sm" onClick={() => { setEditing(false); setSymbol(inst.symbol); setTimeframe(inst.timeframe); setSizing(sizingDraft(inst)) }}>Cancel</button>
             </div>
           </form>
@@ -437,6 +448,7 @@ function InstanceCard({
           <div className="small muted" style={{ marginTop: 8 }}>
             Position <span className="mono" style={{ color: 'var(--text)' }}>{pos > 0 ? `Long ${fmtQty(pos)}` : pos < 0 ? `Short ${fmtQty(-pos)}` : 'Flat'}</span>
             {' · '}Last <span className="mono" style={{ color: 'var(--text)' }}>{fmtNum(inst.last_price)}</span>
+            {savedTakeProfit != null && <>{' · '}TP <span className="mono">{savedTakeProfit} pts</span></>}
           </div>
         </div>
       </div>

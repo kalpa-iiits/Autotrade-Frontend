@@ -11,6 +11,7 @@ import { useSummary } from '../summary'
 import { EMA5_DEPLOYMENT, NIFTY_GREEN_CANDLE_ARM, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
+import { readTakeProfit, TakeProfitField } from '../components/TakeProfitField'
 
 const NiftySpotBacktest = lazy(() => import('./NiftySpotBacktest'))
 
@@ -174,7 +175,8 @@ function Params({ s, showTitles }: { s: CatalogStrategy; showTitles: boolean }) 
           </tbody>
         </table>
       </div>
-      <div className="table-foot">Set in backend code (app/strategies/deployments.py); the same for every instance.</div>
+      <div className="table-foot">{s.take_profit_points != null ? 'Default take profit. You can set a different target for each backtest or paper strategy.'
+        : 'Set in backend code (app/strategies/deployments.py); the same for every instance.'}</div>
     </Card>
   )
 }
@@ -257,6 +259,8 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
   const requestedTimeframe = params.get('tf')
   const [timeframe, setTimeframe] = useState(requestedTimeframe && s.timeframes.includes(requestedTimeframe) ? requestedTimeframe : s.default_timeframe)
   const [sizing, setSizing] = useState<SizingDraft>(sizingDraft())
+  const [takeProfit, setTakeProfit] = useState(s.take_profit_points?.toString() ?? '')
+  const target = readTakeProfit(takeProfit)
   const [openingQuantity, setOpeningQuantity] = useState<Partial<Record<OptionSide, string>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -320,12 +324,14 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (s.take_profit_points != null && target == null) return
     setBusy(true)
     setError(null)
     setNote(null)
     try {
       const inst = await unwrap<Instance & { warning?: string | null }>(
-        api.POST('/api/strategies', { body: { deployment_key: s.key, account_id: account.id, symbol: symbol.trim(), timeframe, ...sizingBody(sizing) } }),
+        api.POST('/api/strategies', { body: { deployment_key: s.key, account_id: account.id, symbol: symbol.trim(), timeframe,
+          ...sizingBody(sizing), ...(target == null ? {} : { take_profit_points: target }) } }),
       )
       setNote(`Added on ${shortSymbol(inst.symbol)} ${inst.timeframe}, stopped. Start it from My strategies when you’re ready.${inst.warning ? ` Warning: ${inst.warning}` : ''}`)
       reload()
@@ -396,8 +402,9 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
           </div>
           {s.execution_quantity_locked ? <span className="small">{s.quantity} fixed {s.quantity === 1 ? 'unit' : 'units'} per trade</span>
             : <SizingFields draft={sizing} onChange={setSizing} defaultQty={s.quantity} cap={Math.min(s.max_order_qty, s.max_position)} allowCapital={s.capital_sizing} defaultOneLot={includeDerivatives} />}
+          {s.take_profit_points != null && <TakeProfitField value={takeProfit} onChange={setTakeProfit} />}
           <div className="deploy-submit">
-            <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing)}>{busy ? 'Adding…' : 'Add strategy'}</button>
+            <button type="submit" className="primary" disabled={busy || !symbol.trim() || !sizingValid(sizing) || (s.take_profit_points != null && target == null)}>{busy ? 'Adding…' : 'Add strategy'}</button>
           </div>
         </form>}
         {pairName && account.broker !== 'fyers' && account.broker !== 'arrow' && <p className="small muted">Choose a FYERS or Arrow account to arm the auto pair.</p>}

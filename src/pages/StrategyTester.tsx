@@ -4,6 +4,7 @@ import { brokerTitle, needsLogin } from '../accounts'
 import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Performance, TesterStats } from '../api/types'
 import { Icon } from '../components/icons'
 import { TesterChart, type TesterSeries } from '../components/TesterChart'
+import { readTakeProfit, TakeProfitField } from '../components/TakeProfitField'
 import { Empty, ErrorBox, Note, Seg, fmtCompact, fmtDate, fmtMoney, fmtNum, fmtQty, fmtTime, shortSymbol, useDebounced, useLoad } from '../components/ui'
 import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, readTradeUnits, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
 
@@ -42,6 +43,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
     preset,
     range,
     capital,
+    takeProfit: s.take_profit_points == null ? null : readTakeProfit(params.get('tp')) ?? s.take_profit_points,
     sizePct: size > 0 && size <= 100 ? size : DEFAULT_SIZE_PCT,
     /** Fixed units per entry, or null to size from sizePct of the equity. */
     fixedQty: s.backtest_quantity_locked ? s.backtest_fixed_quantity
@@ -86,12 +88,14 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
     : expiry && expiries?.includes(expiry) ? { option_expiry: expiry, option_lots: t.lots } : undefined
   const ready = !blocked && (!optionsMode || options !== undefined)
   const perf = useLoad(
-    () => (ready ? loadPerformance(s.key, account.id, t.symbol, t.timeframe, t.range, t.capital, t.sizePct, t.fixedQty, options) : Promise.resolve(undefined)),
-    [s.key, account.id, t.symbol, t.timeframe, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, ready, options?.option_expiry, options?.option_lots],
+    () => (ready ? loadPerformance(s.key, account.id, t.symbol, t.timeframe, t.range, t.capital, t.sizePct, t.fixedQty,
+      t.takeProfit == null ? options : { ...options, take_profit_points: t.takeProfit }) : Promise.resolve(undefined)),
+    [s.key, account.id, t.symbol, t.timeframe, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, ready, options?.option_expiry, options?.option_lots, t.takeProfit],
   )
   const d = ready && perf.data?.symbol === t.symbol && (!optionsMode || !perf.error) &&
     Boolean(perf.data.option_lots) === optionsMode &&
-    (perf.data.option_expiry ?? undefined) === options?.option_expiry ? perf.data : undefined
+    (perf.data.option_expiry ?? undefined) === options?.option_expiry &&
+    (t.takeProfit == null || perf.data.take_profit_points === t.takeProfit) ? perf.data : undefined
   const candleDescription = archivedSeconds && !optionsMode ? 'five-second' : secondsReplay ? (optionsMode ? 'five-second option' : 'five-second index')
     : optionsMode && pairReplay ? 'one-minute option' : 'one-minute'
 
@@ -170,6 +174,8 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             })
           }}
         />
+        {t.takeProfit != null && <TakeProfitPicker key={t.takeProfit} points={t.takeProfit}
+          onPick={(points) => t.set({ tp: points === s.take_profit_points ? null : String(points) })} />}
         {perf.loading && d && <span className="small muted">Updating…</span>}
       </div>
 
@@ -326,6 +332,27 @@ function CapitalPicker({ capital, sizePct, fixedQty, lotSizing, quantityLocked, 
             <div className="tiny muted">Each entry buys as many units as this share of the current equity (capital plus closed P&amp;L) pays for, so results compound.</div>
           </>}
           <button type="submit" className="primary sm">Apply</button>
+        </form>
+      )}
+    </Dropdown>
+  )
+}
+
+function TakeProfitPicker({ points, onPick }: { points: number; onPick: (points: number) => void }) {
+  const [value, setValue] = useState(String(points))
+  const target = readTakeProfit(value)
+  return (
+    <Dropdown label={`TP ${points} points`} icon="trades" title="Take profit per trade">
+      {(close) => (
+        <form className="stack tight" style={{ padding: 10, width: 230 }} onSubmit={(event) => {
+          event.preventDefault()
+          if (target != null) {
+            onPick(target)
+            close()
+          }
+        }}>
+          <TakeProfitField value={value} onChange={setValue} />
+          <button type="submit" className="primary sm" disabled={target == null}>Apply</button>
         </form>
       )}
     </Dropdown>
@@ -491,8 +518,9 @@ function Overview({ d, s, account, t, options }: { d: Performance; s: CatalogStr
 function Compare({ s, account, t, pnlHeading, options }: { s: CatalogStrategy; account: Account; t: ReturnType<typeof useTesterParams>; pnlHeading: string; options?: OptionReplay }) {
   const [asked, setAsked] = useState(false)
   const m = useLoad(
-    () => (asked ? loadMatrix(s.key, account.id, t.symbol, t.range, t.capital, t.sizePct, t.fixedQty, options) : Promise.resolve(undefined)),
-    [asked, s.key, account.id, t.symbol, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, options?.option_expiry, options?.option_lots],
+    () => (asked ? loadMatrix(s.key, account.id, t.symbol, t.range, t.capital, t.sizePct, t.fixedQty,
+      t.takeProfit == null ? options : { ...options, take_profit_points: t.takeProfit }) : Promise.resolve(undefined)),
+    [asked, s.key, account.id, t.symbol, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, options?.option_expiry, options?.option_lots, t.takeProfit],
   )
   return (
     <div className="inset" style={{ padding: 0 }}>

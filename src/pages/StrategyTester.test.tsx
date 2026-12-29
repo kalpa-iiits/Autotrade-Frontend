@@ -50,6 +50,29 @@ it('lets the long-only tester replay the selected instrument', async () => {
   await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(symbol))
 })
 
+it('applies an edited take-profit target to both spot and options replays', async () => {
+  const account = { id: 7, broker: 'paper' } as Account
+  const strategy = {
+    key: 'nifty-ema200-tp28', default_timeframe: '5s', timeframes: ['5s'],
+    take_profit_points: 28, backtest_spot_five_second: true, backtest_weekly_options: true,
+    backtest_fixed_quantity: 65, backtest_option_symbol: 'NSE:NIFTY50-INDEX',
+  } as CatalogStrategy
+  vi.mocked(loadOptionExpiries).mockResolvedValue([])
+  render(<MemoryRouter><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ take_profit_points: 28 }))
+  fireEvent.click(screen.getByRole('button', { name: 'TP 28 points' }))
+  const target = screen.getByRole('spinbutton', { name: 'Take profit per trade (points)' })
+  expect(target).toHaveValue(28)
+  fireEvent.change(target, { target: { value: '42.5' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ take_profit_points: 42.5 }))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8])
+    .toEqual({ option_lots: 1, take_profit_points: 42.5 }))
+})
+
 it('automatically replays 200-point ITM options in the five-second tester', async () => {
   const account = { id: 7, broker: 'paper' } as Account
   const strategy = {

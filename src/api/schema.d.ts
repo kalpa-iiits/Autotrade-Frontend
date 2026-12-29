@@ -905,6 +905,8 @@ export interface components {
             symbol: string;
             /** Timeframe */
             timeframe: string;
+            /** Take Profit Points */
+            take_profit_points?: number | null;
         };
         /** InstanceUpdate */
         InstanceUpdate: {
@@ -920,6 +922,8 @@ export interface components {
             timeframe?: string | null;
             /** Opening Lots */
             opening_lots?: number | null;
+            /** Take Profit Points */
+            take_profit_points?: number | null;
         };
         /** LatencyMetric */
         LatencyMetric: {
@@ -2342,6 +2346,7 @@ export interface operations {
                 quantity?: number | null;
                 option_expiry?: string | null;
                 option_lots?: number | null;
+                take_profit_points?: number | null;
             };
             header?: {
                 authorization?: string | null;
@@ -2386,6 +2391,7 @@ export interface operations {
                 quantity?: number | null;
                 option_expiry?: string | null;
                 option_lots?: number | null;
+                take_profit_points?: number | null;
             };
             header?: {
                 authorization?: string | null;

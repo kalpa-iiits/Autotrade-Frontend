@@ -114,19 +114,22 @@ export function loadOptionExpiries(accountId: number, symbol: string, asOf?: str
 }
 
 export type OptionReplay = { option_expiry?: string; option_lots: number }
+export type ReplaySettings = Partial<OptionReplay> & { take_profit_points?: number }
 
-export function loadPerformance(key: string, accountId: number, symbol: string, timeframe: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, options?: OptionReplay) {
+export function loadPerformance(key: string, accountId: number, symbol: string, timeframe: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, settings?: ReplaySettings) {
   return unwrap<Performance>(
     api.GET('/api/strategies/catalog/{key}/performance', {
-      params: { path: { key }, query: { account_id: accountId, symbol, timeframe, start: range.start, end: range.end, capital, ...(options ?? sizing(sizePct, fixedQty)) } },
+      params: { path: { key }, query: { account_id: accountId, symbol, timeframe, start: range.start, end: range.end, capital,
+        ...(!settings?.option_lots ? sizing(sizePct, fixedQty) : {}), ...settings } },
     }),
   )
 }
 
-export function loadMatrix(key: string, accountId: number, symbol: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, options?: OptionReplay) {
+export function loadMatrix(key: string, accountId: number, symbol: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, settings?: ReplaySettings) {
   return unwrap<PerformanceMatrix>(
     api.GET('/api/strategies/catalog/{key}/performance/matrix', {
-      params: { path: { key }, query: { account_id: accountId, symbol, start: range.start, end: range.end, capital, ...(options ?? sizing(sizePct, fixedQty)) } },
+      params: { path: { key }, query: { account_id: accountId, symbol, start: range.start, end: range.end, capital,
+        ...(!settings?.option_lots ? sizing(sizePct, fixedQty) : {}), ...settings } },
     }),
   )
 }
