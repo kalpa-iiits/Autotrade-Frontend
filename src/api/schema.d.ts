@@ -909,6 +909,10 @@ export interface components {
             take_profit_points?: number | null;
             /** Ema Length */
             ema_length?: number | null;
+            /** Daily Profit Points */
+            daily_profit_points?: number | null;
+            /** Daily Trade Cap */
+            daily_trade_cap?: number | null;
         };
         /** InstanceUpdate */
         InstanceUpdate: {
@@ -928,6 +932,10 @@ export interface components {
             take_profit_points?: number | null;
             /** Ema Length */
             ema_length?: number | null;
+            /** Daily Profit Points */
+            daily_profit_points?: number | null;
+            /** Daily Trade Cap */
+            daily_trade_cap?: number | null;
         };
         /** LatencyMetric */
         LatencyMetric: {
@@ -2352,6 +2360,8 @@ export interface operations {
                 option_lots?: number | null;
                 take_profit_points?: number | null;
                 ema_length?: number | null;
+                daily_profit_points?: number | null;
+                daily_trade_cap?: number | null;
             };
             header?: {
                 authorization?: string | null;
@@ -2398,6 +2408,8 @@ export interface operations {
                 option_lots?: number | null;
                 take_profit_points?: number | null;
                 ema_length?: number | null;
+                daily_profit_points?: number | null;
+                daily_trade_cap?: number | null;
             };
             header?: {
                 authorization?: string | null;

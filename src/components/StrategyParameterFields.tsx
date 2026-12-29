@@ -1,29 +1,68 @@
-export function readTakeProfit(value: string | null): number | null {
-  const points = Number(value)
-  return Number.isFinite(points) && points >= 0.01 ? points : null
+import type { StrategyParameters } from '../api/types'
+
+type ParameterKey = keyof StrategyParameters
+export type ParameterDraft = Partial<Record<ParameterKey, string>>
+export type ParameterField = {
+  key: ParameterKey
+  query: string
+  title: string
+  label: string
+  min: number
+  max?: number
+  step: 1 | 'any'
+  summary: (value: number) => string
 }
 
-export function TakeProfitField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export const STRATEGY_PARAMETERS: readonly ParameterField[] = [
+  { key: 'ema_length', query: 'ema', title: 'EMA length', label: 'EMA length (candles)',
+    min: 2, max: 4500, step: 1, summary: (value) => `EMA ${value}` },
+  { key: 'take_profit_points', query: 'tp', title: 'Take profit per trade', label: 'Take profit per trade (points)',
+    min: 0.01, step: 'any', summary: (value) => `TP ${value} points` },
+  { key: 'daily_profit_points', query: 'daily_goal', title: 'Daily profit target', label: 'Daily profit target (points)',
+    min: 0, step: 'any', summary: (value) => value === 0 ? 'Daily target off' : `Daily target ${value} points` },
+  { key: 'daily_trade_cap', query: 'trade_cap', title: 'Daily trade cap', label: 'Daily trade cap (entries)',
+    min: 0, step: 1, summary: (value) => value === 0 ? 'Trade cap off' : `Trade cap ${value}` },
+]
+
+export function readParameter(field: ParameterField, value: string | null): number | undefined {
+  if (value == null || !value.trim()) return undefined
+  const number = Number(value)
+  if (!Number.isFinite(number) || number < field.min || number > (field.max ?? Infinity)) return undefined
+  return field.step === 1 && !Number.isSafeInteger(number) ? undefined : number
+}
+
+export function resolveParameters(source: StrategyParameters | Record<string, unknown>, draft: ParameterDraft): StrategyParameters | null {
+  const values: StrategyParameters = {}
+  for (const field of STRATEGY_PARAMETERS) {
+    const initial = source[field.key]
+    if (typeof initial !== 'number') continue
+    const value = readParameter(field, draft[field.key] ?? String(initial))
+    if (value == null) return null
+    values[field.key] = value
+  }
+  return values
+}
+
+export function StrategyParameterFields({ source, draft, onChange }: {
+  source: StrategyParameters | Record<string, unknown>; draft: ParameterDraft; onChange: (draft: ParameterDraft) => void
+}) {
+  const fields = STRATEGY_PARAMETERS.filter((field) => typeof source[field.key] === 'number')
+  if (!fields.length) return null
+  return <div className="row">{fields.map((field) => (
+    <StrategyParameterField key={field.key} field={field} value={draft[field.key] ?? String(source[field.key])}
+      onChange={(value) => onChange({ ...draft, [field.key]: value })} />
+  ))}</div>
+}
+
+export function StrategyParameterField({ field, value, onChange }: {
+  field: ParameterField; value: string; onChange: (value: string) => void
+}) {
   return (
     <label className="field">
-      Take profit per trade (points)
-      <input className="mono" type="number" min={0.01} step="any" value={value} required
+      {field.label}
+      <input className="mono" type="number" aria-label={field.label} min={field.min} max={field.max} step={field.step} value={value} required
         onChange={(event) => onChange(event.target.value)} />
-    </label>
-  )
-}
-
-export function readEmaLength(value: string | null): number | null {
-  const candles = Number(value)
-  return Number.isInteger(candles) && candles >= 2 && candles <= 4500 ? candles : null
-}
-
-export function EmaLengthField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <label className="field">
-      EMA length (candles)
-      <input className="mono" type="number" min={2} max={4500} step={1} value={value} required
-        onChange={(event) => onChange(event.target.value)} />
+      {field.min === 0 && <span className="field-note">0 turns this limit off.</span>}
     </label>
   )
 }

@@ -1,10 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { brokerTitle, needsLogin } from '../accounts'
-import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Performance, TesterStats } from '../api/types'
+import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Performance, StrategyParameters, TesterStats } from '../api/types'
 import { Icon } from '../components/icons'
 import { TesterChart, type TesterSeries } from '../components/TesterChart'
-import { EmaLengthField, readEmaLength, readTakeProfit, TakeProfitField } from '../components/StrategyParameterFields'
+import { readParameter, STRATEGY_PARAMETERS, StrategyParameterField, type ParameterField } from '../components/StrategyParameterFields'
 import { Empty, ErrorBox, Note, Seg, fmtCompact, fmtDate, fmtMoney, fmtNum, fmtQty, fmtTime, shortSymbol, useDebounced, useLoad } from '../components/ui'
 import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, readTradeUnits, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
 
@@ -31,6 +31,11 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
   const size = Number(params.get('size'))
   const qty = readTradeUnits(params.get('qty'))
   const lots = Number(params.get('lots'))
+  const parameters: StrategyParameters = {}
+  for (const field of STRATEGY_PARAMETERS) {
+    const initial = s[field.key]
+    if (initial != null) parameters[field.key] = readParameter(field, params.get(field.query)) ?? initial
+  }
   return {
     mode,
     defaultMarket,
@@ -43,8 +48,8 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
     preset,
     range,
     capital,
-    takeProfit: s.take_profit_points == null ? null : readTakeProfit(params.get('tp')) ?? s.take_profit_points,
-    emaLength: s.ema_length == null ? null : readEmaLength(params.get('ema')) ?? s.ema_length,
+    parameters,
+    parameterKey: JSON.stringify(parameters),
     sizePct: size > 0 && size <= 100 ? size : DEFAULT_SIZE_PCT,
     /** Fixed units per entry, or null to size from sizePct of the equity. */
     fixedQty: s.backtest_quantity_locked ? s.backtest_fixed_quantity
@@ -62,9 +67,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
 }
 
 function replaySettings(t: ReturnType<typeof useTesterParams>, options?: OptionReplay) {
-  if (t.takeProfit == null && t.emaLength == null) return options
-  return { ...options, ...(t.takeProfit == null ? {} : { take_profit_points: t.takeProfit }),
-    ...(t.emaLength == null ? {} : { ema_length: t.emaLength }) }
+  return Object.keys(t.parameters).length ? { ...options, ...t.parameters } : options
 }
 
 export default function StrategyTester({ s, account }: { s: CatalogStrategy; account: Account }) {
@@ -74,7 +77,8 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const pairReplay = Boolean(s.backtest_option_pair) || dateBasedExpiry
   const weeklyReplay = Boolean(s.backtest_weekly_options) && (!dateBasedExpiry || !t.expiry)
   const spotSeconds = !optionsMode && s.backtest_spot_five_second
-  const archivedSeconds = s.backtest_spot_five_second && t.timeframe === '5s'
+  const secondsBasedEma = s.backtest_spot_five_second && s.default_timeframe === '5s'
+  const archivedSeconds = s.backtest_spot_five_second && (secondsBasedEma || t.timeframe === '5s')
   const blocked = needsLogin(account) && !archivedSeconds
   const secondsReplay = Boolean(archivedSeconds || spotSeconds || (optionsMode && weeklyReplay && !pairReplay))
   const optionNote = s.backtest_option_note ?? (pairReplay
@@ -97,13 +101,12 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const perf = useLoad(
     () => (ready ? loadPerformance(s.key, account.id, t.symbol, t.timeframe, t.range, t.capital, t.sizePct, t.fixedQty,
       replaySettings(t, options)) : Promise.resolve(undefined)),
-    [s.key, account.id, t.symbol, t.timeframe, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, ready, options?.option_expiry, options?.option_lots, t.takeProfit, t.emaLength],
+    [s.key, account.id, t.symbol, t.timeframe, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, ready, options?.option_expiry, options?.option_lots, t.parameterKey],
   )
-  const d = ready && perf.data?.symbol === t.symbol && (!optionsMode || !perf.error) &&
+  const d = ready && perf.data?.symbol === t.symbol && perf.data.timeframe === t.timeframe && (!optionsMode || !perf.error) &&
     Boolean(perf.data.option_lots) === optionsMode &&
     (perf.data.option_expiry ?? undefined) === options?.option_expiry &&
-    (t.takeProfit == null || perf.data.take_profit_points === t.takeProfit) &&
-    (t.emaLength == null || perf.data.ema_length === t.emaLength) ? perf.data : undefined
+    STRATEGY_PARAMETERS.every(({ key }) => t.parameters[key] == null || perf.data?.[key] === t.parameters[key]) ? perf.data : undefined
   const candleDescription = archivedSeconds && !optionsMode ? 'five-second' : secondsReplay ? (optionsMode ? 'five-second option' : 'five-second index')
     : optionsMode && pairReplay ? 'one-minute option' : 'one-minute'
 
@@ -111,10 +114,9 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
     <section className="card tester" id="performance">
       <header className="tester-head">
         <h2>Backtest data</h2>
-        <span className="small muted">{optionsMode ? optionNote : spotSeconds
-          ? t.timeframe === '5s'
-            ? 'Signals use completed five-second candles for the selected instrument.'
-            : 'One-minute signals and simulated fills from observed five-second NIFTY 50 index prices.'
+        <span className="small muted">{optionsMode ? optionNote : secondsBasedEma
+          ? `Signals use completed ${t.timeframe} candles. Simulated fills use recorded five-second prices.`
+          : spotSeconds ? 'One-minute signals and simulated fills from observed five-second NIFTY 50 index prices.'
           : `Simulated fills on the broker’s historical ${t.timeframe} candles.`}</span>
       </header>
       <div className="tester-bar">
@@ -182,12 +184,11 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             })
           }}
         />
-        {t.emaLength != null && <ParameterPicker key={`ema-${t.emaLength}`} value={t.emaLength}
-          label={`EMA ${t.emaLength}`} title="EMA length" Field={EmaLengthField} parse={readEmaLength}
-          onPick={(length) => t.set({ ema: length === s.ema_length ? null : String(length) })} />}
-        {t.takeProfit != null && <ParameterPicker key={`tp-${t.takeProfit}`} value={t.takeProfit}
-          label={`TP ${t.takeProfit} points`} title="Take profit per trade" Field={TakeProfitField} parse={readTakeProfit}
-          onPick={(points) => t.set({ tp: points === s.take_profit_points ? null : String(points) })} />}
+        {STRATEGY_PARAMETERS.map((field) => {
+          const value = t.parameters[field.key]
+          return value == null ? null : <ParameterPicker key={`${field.key}-${value}`} field={field} value={value}
+            onPick={(next) => t.set({ [field.query]: next === s[field.key] ? null : String(next) })} />
+        })}
         {perf.loading && d && <span className="small muted">Updating…</span>}
       </div>
 
@@ -350,15 +351,13 @@ function CapitalPicker({ capital, sizePct, fixedQty, lotSizing, quantityLocked, 
   )
 }
 
-function ParameterPicker({ value, label, title, Field, parse, onPick }: {
-  value: number; label: string; title: string
-  Field: ComponentType<{ value: string; onChange: (value: string) => void }>
-  parse: (value: string) => number | null; onPick: (value: number) => void
+function ParameterPicker({ value, field, onPick }: {
+  value: number; field: ParameterField; onPick: (value: number) => void
 }) {
   const [draft, setDraft] = useState(String(value))
-  const target = parse(draft)
+  const target = readParameter(field, draft)
   return (
-    <Dropdown label={label} icon="trades" title={title}>
+    <Dropdown label={field.summary(value)} icon="trades" title={field.title}>
       {(close) => (
         <form className="stack tight" style={{ padding: 10, width: 230 }} onSubmit={(event) => {
           event.preventDefault()
@@ -367,7 +366,7 @@ function ParameterPicker({ value, label, title, Field, parse, onPick }: {
             close()
           }
         }}>
-          <Field value={draft} onChange={setDraft} />
+          <StrategyParameterField field={field} value={draft} onChange={setDraft} />
           <button type="submit" className="primary sm" disabled={target == null}>Apply</button>
         </form>
       )}
@@ -536,7 +535,7 @@ function Compare({ s, account, t, pnlHeading, options }: { s: CatalogStrategy; a
   const m = useLoad(
     () => (asked ? loadMatrix(s.key, account.id, t.symbol, t.range, t.capital, t.sizePct, t.fixedQty,
       replaySettings(t, options)) : Promise.resolve(undefined)),
-    [asked, s.key, account.id, t.symbol, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, options?.option_expiry, options?.option_lots, t.takeProfit, t.emaLength],
+    [asked, s.key, account.id, t.symbol, t.range.start, t.range.end, t.capital, t.sizePct, t.fixedQty, options?.option_expiry, options?.option_lots, t.parameterKey],
   )
   return (
     <div className="inset" style={{ padding: 0 }}>
@@ -565,7 +564,10 @@ function Compare({ s, account, t, pnlHeading, options }: { s: CatalogStrategy; a
             <tbody>
               {s.timeframes.map((tf) => {
                 const c = m.data!.timeframes[tf]
-                if (!c) return null
+                if (!c) {
+                  const reason = m.data!.unavailable?.[tf]
+                  return reason ? <tr key={tf}><td className="mono">{tf}</td><td colSpan={5} className="muted">{reason}</td></tr> : null
+                }
                 return (
                   <tr key={tf} className={`cell ${tf === t.timeframe ? 'on' : ''}`} onClick={() => t.set({ tf })}>
                     <td className="mono">{tf}</td>

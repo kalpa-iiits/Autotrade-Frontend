@@ -228,8 +228,15 @@ export interface StrategyParam {
   default: unknown
 }
 
+export interface StrategyParameters {
+  take_profit_points?: number | null
+  ema_length?: number | null
+  daily_profit_points?: number | null
+  daily_trade_cap?: number | null
+}
+
 /** A strategy defined in code, for the strategy list and its page (GET /api/strategies/catalog). */
-export interface CatalogStrategy {
+export interface CatalogStrategy extends StrategyParameters {
   key: string
   label: string
   strategy: string
@@ -261,8 +268,6 @@ export interface CatalogStrategy {
   /** False when it can only be sized by fixed quantity (e.g. it trades option lots). */
   capital_sizing: boolean
   backtest_fixed_quantity: number | null
-  take_profit_points?: number | null
-  ema_length?: number | null
   execution_quantity_locked?: boolean
   backtest_quantity_locked?: boolean
   backtest_fixed_size_only?: boolean
@@ -335,7 +340,7 @@ export interface BacktestTrade {
 }
 
 /** GET /api/strategies/catalog/{key}/performance: the strategy tester on one timeframe and range. */
-export interface Performance {
+export interface Performance extends StrategyParameters {
   deployment_key: string
   symbol: string
   timeframe: string
@@ -343,8 +348,6 @@ export interface Performance {
   /** Order size, % of equity per entry; ignored when fixed_quantity is set. */
   size_pct: number
   fixed_quantity: number | null
-  take_profit_points?: number
-  ema_length?: number
   option_expiry?: string | null
   option_lots?: number | null
   /** Modeled commission per unit per order. */
@@ -367,6 +370,7 @@ export interface Performance {
 export interface PerformanceMatrix {
   symbol: string
   timeframes: Record<string, TesterStats>
+  unavailable?: Record<string, string>
 }
 
 export interface Signal {

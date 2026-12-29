@@ -50,34 +50,62 @@ it('lets the long-only tester replay the selected instrument', async () => {
   await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(symbol))
 })
 
-it('applies edited EMA and take-profit settings to both spot and options replays', async () => {
+it('applies edited strategy parameters to both spot and options replays', async () => {
   const account = { id: 7, broker: 'paper' } as Account
   const strategy = {
-    key: 'nifty-ema200-tp28', default_timeframe: '5s', timeframes: ['5s'],
-    take_profit_points: 28, ema_length: 200, backtest_spot_five_second: true, backtest_weekly_options: true,
+    key: 'nifty-ema200-tp28', default_timeframe: '5s', timeframes: ['5s', '10s', '30s', '1m', '5m'],
+    take_profit_points: 28, ema_length: 200, daily_profit_points: 100, daily_trade_cap: 50,
+    backtest_spot_five_second: true, backtest_weekly_options: true,
     backtest_fixed_quantity: 65, backtest_option_symbol: 'NSE:NIFTY50-INDEX',
   } as CatalogStrategy
   vi.mocked(loadOptionExpiries).mockResolvedValue([])
   render(<MemoryRouter><StrategyTester s={strategy} account={account} /></MemoryRouter>)
 
-  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ take_profit_points: 28, ema_length: 200 }))
+  const defaults = { take_profit_points: 28, ema_length: 200, daily_profit_points: 100, daily_trade_cap: 50 }
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual(defaults))
   fireEvent.click(screen.getByRole('button', { name: 'TP 28 points' }))
   const target = screen.getByRole('spinbutton', { name: 'Take profit per trade (points)' })
   expect(target).toHaveValue(28)
   fireEvent.change(target, { target: { value: '42.5' } })
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
-  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ take_profit_points: 42.5, ema_length: 200 }))
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ ...defaults, take_profit_points: 42.5 }))
 
   fireEvent.click(screen.getByRole('button', { name: /^EMA 200$/ }))
   const length = screen.getByRole('spinbutton', { name: 'EMA length (candles)' })
   expect(length).toHaveValue(200)
   fireEvent.change(length, { target: { value: '50' } })
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
-  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ take_profit_points: 42.5, ema_length: 50 }))
+  const edited = { ...defaults, take_profit_points: 42.5, ema_length: 50 }
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual(edited))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Daily target 100 points' }))
+  const dailyTarget = screen.getByRole('spinbutton', { name: 'Daily profit target (points)' })
+  expect(dailyTarget).toHaveValue(100)
+  fireEvent.change(dailyTarget, { target: { value: '125' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ ...edited, daily_profit_points: 125 }))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Trade cap 50' }))
+  const tradeCap = screen.getByRole('spinbutton', { name: 'Daily trade cap (entries)' })
+  expect(tradeCap).toHaveValue(50)
+  fireEvent.change(tradeCap, { target: { value: '0' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  const limits = { ...edited, daily_profit_points: 125, daily_trade_cap: 0 }
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual(limits))
+  expect(screen.getByRole('button', { name: 'Trade cap off' })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: '5s' }))
+  for (const timeframe of ['10s', '30s', '1m', '5m']) {
+    expect(screen.getByRole('button', { name: timeframe })).toBeInTheDocument()
+  }
+  fireEvent.click(screen.getByRole('button', { name: '5m' }))
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[3]).toBe('5m'))
 
   fireEvent.click(screen.getByRole('button', { name: 'Options' }))
-  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8])
-    .toEqual({ option_lots: 1, take_profit_points: 42.5, ema_length: 50 }))
+  await waitFor(() => {
+    expect(vi.mocked(loadPerformance).mock.lastCall?.[3]).toBe('5m')
+    expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ option_lots: 1, ...limits })
+  })
 })
 
 it('automatically replays 200-point ITM options in the five-second tester', async () => {
