@@ -46,7 +46,7 @@ export function testSymbol(account: Pick<Account, 'broker'>, strategy?: Pick<Cat
 
 /** Start with the strategy's initial timeframe; the user can select any supported timeframe. */
 export function testTimeframe(s: CatalogStrategy): string {
-  return s.default_timeframe
+  return s.backtest_native_five_second ? '5s' : s.default_timeframe
 }
 
 export const RANGE_PRESETS = {

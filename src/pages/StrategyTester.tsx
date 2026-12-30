@@ -4,7 +4,7 @@ import { brokerTitle, needsLogin } from '../accounts'
 import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Performance, StrategyParameters, TesterStats } from '../api/types'
 import { Icon } from '../components/icons'
 import { TesterChart, type TesterSeries } from '../components/TesterChart'
-import { readParameter, STRATEGY_PARAMETERS, StrategyParameterField, type ParameterField } from '../components/StrategyParameterFields'
+import { readParameter, STRATEGY_PARAMETERS, StrategyParameterField, supportsParameter, type ParameterField } from '../components/StrategyParameterFields'
 import { Empty, ErrorBox, Note, Seg, fmtCompact, fmtDate, fmtMoney, fmtNum, fmtQty, fmtTime, shortSymbol, useDebounced, useLoad } from '../components/ui'
 import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, readTradeUnits, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
 
@@ -21,7 +21,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
   const mode = hasOptionsReplay(s) && (params.get('market') ?? defaultMarket) === 'options' ? 'options' : 'spot'
   const fixedSymbol = (mode === 'options' ? s.backtest_option_symbol : null) ?? s.backtest_symbol
   const defaultRange = mode === 'options' ? s.backtest_weekly_options ? '1M' : '1W'
-    : s.default_timeframe === '5s' ? '1W' : s.backtest_spot_five_second ? '1M' : DEFAULT_RANGE
+    : testTimeframe(s) === '5s' ? '1W' : s.backtest_spot_five_second ? '1M' : DEFAULT_RANGE
   const preset = (params.get('range') ?? (params.get('start') ? 'custom' : defaultRange)) as RangePreset | 'custom'
   const fallback = presetRange(defaultRange)
   const range: DateRange =
@@ -34,7 +34,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
   const parameters: StrategyParameters = {}
   for (const field of STRATEGY_PARAMETERS) {
     const initial = s[field.key]
-    if (initial != null) parameters[field.key] = readParameter(field, params.get(field.query)) ?? initial
+    if (supportsParameter(field, initial)) parameters[field.key] = readParameter(field, params.get(field.query)) ?? initial
   }
   return {
     mode,
@@ -77,8 +77,9 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const pairReplay = Boolean(s.backtest_option_pair) || dateBasedExpiry
   const weeklyReplay = Boolean(s.backtest_weekly_options) && (!dateBasedExpiry || !t.expiry)
   const spotSeconds = !optionsMode && s.backtest_spot_five_second
+  const nativeSeconds = !optionsMode && s.backtest_native_five_second && t.timeframe === '5s'
   const secondsBasedEma = s.backtest_spot_five_second && s.default_timeframe === '5s'
-  const archivedSeconds = s.backtest_spot_five_second && (secondsBasedEma || t.timeframe === '5s')
+  const archivedSeconds = nativeSeconds || (s.backtest_spot_five_second && (secondsBasedEma || t.timeframe === '5s'))
   const blocked = needsLogin(account) && !archivedSeconds
   const secondsReplay = Boolean(archivedSeconds || spotSeconds || (optionsMode && weeklyReplay && !pairReplay))
   const optionNote = s.backtest_option_note ?? (pairReplay
@@ -97,7 +98,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const options: OptionReplay | undefined = !optionsMode ? undefined : weeklyReplay
     ? { option_lots: t.lots }
     : expiry && expiries?.includes(expiry) ? { option_expiry: expiry, option_lots: t.lots } : undefined
-  const ready = !blocked && (!optionsMode || options !== undefined)
+  const ready = !blocked && t.parameters.reference_price !== null && (!optionsMode || options !== undefined)
   const perf = useLoad(
     () => (ready ? loadPerformance(s.key, account.id, t.symbol, t.timeframe, t.range, t.capital, t.sizePct, t.fixedQty,
       replaySettings(t, options)) : Promise.resolve(undefined)),
@@ -116,6 +117,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
         <h2>Backtest data</h2>
         <span className="small muted">{optionsMode ? optionNote : secondsBasedEma
           ? `Signals use completed ${t.timeframe} candles. Simulated fills use recorded five-second prices.`
+          : nativeSeconds ? 'Entries and exits replay the selected instrument’s five-second prices.'
           : spotSeconds ? 'One-minute signals and simulated fills from observed five-second NIFTY 50 index prices.'
           : `Simulated fills on the broker’s historical ${t.timeframe} candles.`}</span>
       </header>
@@ -186,7 +188,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
         />
         {STRATEGY_PARAMETERS.map((field) => {
           const value = t.parameters[field.key]
-          return value == null ? null : <ParameterPicker key={`${field.key}-${value}`} field={field} value={value}
+          return value === undefined ? null : <ParameterPicker key={`${field.key}-${value}`} field={field} value={value}
             onPick={(next) => t.set({ [field.query]: next === s[field.key] ? null : String(next) })} />
         })}
         {perf.loading && d && <span className="small muted">Updating…</span>}
@@ -209,7 +211,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             ? weeklyReplay ? secondsReplay ? 'Loading traded five-second CE and PE history…' : 'Loading CE and PE history across expiries…'
             : pairReplay ? `Loading the selected CE and PE premium history from ${account.broker === 'paper' ? 'Zerodha' : brokerTitle(account.broker)}…`
               : `Loading ${shortSymbol(t.symbol)} spot and option history from ${brokerTitle(account.broker)}…`
-            : spotSeconds ? `Loading five-second prices for ${shortSymbol(t.symbol)}…`
+            : spotSeconds || nativeSeconds ? `Loading five-second prices for ${shortSymbol(t.symbol)}…`
             : `Pulling 1-minute history for ${shortSymbol(t.symbol)} from ${account.broker === 'paper' ? 'the paper broker' : brokerTitle(account.broker)} and running the strategy on ${t.timeframe}…`}
         </div>
       )}
@@ -352,12 +354,12 @@ function CapitalPicker({ capital, sizePct, fixedQty, lotSizing, quantityLocked, 
 }
 
 function ParameterPicker({ value, field, onPick }: {
-  value: number; field: ParameterField; onPick: (value: number) => void
+  value: number | null; field: ParameterField; onPick: (value: number) => void
 }) {
-  const [draft, setDraft] = useState(String(value))
+  const [draft, setDraft] = useState(String(value ?? ''))
   const target = readParameter(field, draft)
   return (
-    <Dropdown label={field.summary(value)} icon="trades" title={field.title}>
+    <Dropdown label={value === null ? `Set ${field.title.toLowerCase()}` : field.summary(value)} icon="trades" title={field.title}>
       {(close) => (
         <form className="stack tight" style={{ padding: 10, width: 230 }} onSubmit={(event) => {
           event.preventDefault()

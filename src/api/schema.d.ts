@@ -913,6 +913,8 @@ export interface components {
             daily_profit_points?: number | null;
             /** Daily Trade Cap */
             daily_trade_cap?: number | null;
+            /** Reference Price */
+            reference_price?: number | null;
         };
         /** InstanceUpdate */
         InstanceUpdate: {
@@ -936,6 +938,8 @@ export interface components {
             daily_profit_points?: number | null;
             /** Daily Trade Cap */
             daily_trade_cap?: number | null;
+            /** Reference Price */
+            reference_price?: number | null;
         };
         /** LatencyMetric */
         LatencyMetric: {
@@ -2362,6 +2366,7 @@ export interface operations {
                 ema_length?: number | null;
                 daily_profit_points?: number | null;
                 daily_trade_cap?: number | null;
+                reference_price?: number | null;
             };
             header?: {
                 authorization?: string | null;
@@ -2410,6 +2415,7 @@ export interface operations {
                 ema_length?: number | null;
                 daily_profit_points?: number | null;
                 daily_trade_cap?: number | null;
+                reference_price?: number | null;
             };
             header?: {
                 authorization?: string | null;

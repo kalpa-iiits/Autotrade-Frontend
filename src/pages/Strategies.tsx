@@ -313,8 +313,10 @@ function InstanceCard({
   const blocked = needsLogin(account)
   const referenceDerivatives = !!auto || isOpeningReferenceDerivatives(inst.deployment_key)
   const includeDerivatives = referenceDerivatives || inst.deployment_key === EMA5_DEPLOYMENT
+    || typeof savedParameters.reference_price === 'number'
   const deploymentKey = catalogDeploymentKey(inst)
-  const detailParams = new URLSearchParams({ symbol: inst.symbol, tf: inst.timeframe })
+  const detailParams = new URLSearchParams({ symbol: inst.symbol })
+  if (typeof savedParameters.reference_price !== 'number') detailParams.set('tf', inst.timeframe)
   for (const field of STRATEGY_PARAMETERS) {
     const value = savedParameters[field.key]
     if (typeof value === 'number') detailParams.set(field.query, String(value))
@@ -442,6 +444,9 @@ function InstanceCard({
             <div><div className="k">Size</div><div className="v" title={sizeHint(inst)}>{sizeLabel(inst)}</div></div>
             <div><div className="k">Max pos</div><div className="v">{fmtQty(inst.max_position)}</div></div>
           </div>
+        )}
+        {!editing && typeof savedParameters.reference_price === 'number' && (
+          <div className="small muted">Reference price {savedParameters.reference_price}</div>
         )}
         <div>
           <div className="between small muted" style={{ marginBottom: 6 }}>

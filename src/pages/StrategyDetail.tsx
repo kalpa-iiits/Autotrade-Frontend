@@ -175,7 +175,8 @@ function Params({ s, showTitles }: { s: CatalogStrategy; showTitles: boolean }) 
           </tbody>
         </table>
       </div>
-      <div className="table-foot">{s.ema_length != null ? 'These are the defaults. Set the parameters for each backtest or paper strategy.'
+      <div className="table-foot">{s.reference_price !== undefined ? 'Set the reference price for each instrument when deploying or testing.'
+        : s.ema_length != null ? 'These are the defaults. Set the parameters for each backtest or paper strategy.'
         : 'Set in backend code (app/strategies/deployments.py); the same for every instance.'}</div>
     </Card>
   )
@@ -247,7 +248,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
-  const includeDerivatives = referenceDerivatives || s.key === EMA5_DEPLOYMENT
+  const includeDerivatives = referenceDerivatives || s.key === EMA5_DEPLOYMENT || s.reference_price !== undefined
   const spotArm = s.key === NIFTY_GREEN_CANDLE_ARM && account.broker === 'paper'
   const optionArm = liveOptions ? s.green_option_arm : undefined
   const autoPair = Boolean(pairName || optionArm)

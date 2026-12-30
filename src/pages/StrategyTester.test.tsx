@@ -50,6 +50,27 @@ it('lets the long-only tester replay the selected instrument', async () => {
   await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[2]).toBe(symbol))
 })
 
+it('defaults the reference breakout tester to five seconds and waits for the reference price', async () => {
+  const account = { id: 7, broker: 'paper' } as Account
+  const strategy = {
+    key: 'reference-line-breakout', default_timeframe: '1m', timeframes: ['5s', '1m'],
+    reference_price: null, backtest_native_five_second: true,
+  } as CatalogStrategy
+  vi.mocked(loadPerformance).mockClear()
+  render(<MemoryRouter initialEntries={['/?symbol=NSE:SBIN-EQ']}><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  expect(screen.getByRole('button', { name: '5s' })).toBeInTheDocument()
+  expect(loadPerformance).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Set reference price' }))
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Reference price' }), { target: { value: '101.25' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+
+  await waitFor(() => {
+    expect(vi.mocked(loadPerformance).mock.lastCall?.slice(2, 4)).toEqual(['NSE:SBIN-EQ', '5s'])
+    expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ reference_price: 101.25 })
+  })
+})
+
 it('applies edited strategy parameters to both spot and options replays', async () => {
   const account = { id: 7, broker: 'paper' } as Account
   const strategy = {

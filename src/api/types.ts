@@ -233,6 +233,7 @@ export interface StrategyParameters {
   ema_length?: number | null
   daily_profit_points?: number | null
   daily_trade_cap?: number | null
+  reference_price?: number | null
 }
 
 /** A strategy defined in code, for the strategy list and its page (GET /api/strategies/catalog). */
@@ -275,6 +276,7 @@ export interface CatalogStrategy extends StrategyParameters {
   backtest_option_pair?: boolean
   backtest_weekly_options?: boolean
   backtest_spot_five_second?: boolean
+  backtest_native_five_second?: boolean
   backtest_default_market?: 'spot' | 'options'
   backtest_option_note?: string | null
   /** Modeled commission per unit per order. */
