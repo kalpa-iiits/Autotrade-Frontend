@@ -394,7 +394,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
           </button></div>
         </form>}
         {launcher && <form className="stack tight" onSubmit={submit}>
-          <p className="small muted">Once started, watches NIFTY 50 and starts each newly selected option strategy with one lot on this account.</p>
+          <p className="small muted">Once started, launches its first NIFTY option pair at 1:30 p.m. IST and starts each selected option strategy with one lot on this account.</p>
           <div><button type="submit" className="primary" disabled={busy}>{busy ? 'Adding…' : 'Add launcher'}</button></div>
         </form>}
         {!autoPair && !spotArm && !launcher && <form className="stack" onSubmit={submit}>
