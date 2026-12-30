@@ -38,6 +38,37 @@ vi.mock('../summary', () => ({
 }))
 
 describe('strategy deployment access', () => {
+  it('adds the NIFTY launcher using its fixed index and shows no tester', async () => {
+    selectedBroker.name = 'arrow'
+    const key = 'nifty-reference-breakout-launcher'
+    const symbol = 'NSE:NIFTY50-INDEX'
+    const catalog: CatalogStrategy = {
+      key, strategy: 'nifty_reference_breakout_launcher', label: 'NIFTY Reference Breakout Launcher', description: 'Launch option strategies.',
+      tags: [], rules: [], params: [], default_symbol: symbol, default_timeframe: '1m', timeframes: ['1m'],
+      required_execution_brokers: ['arrow', 'fyers'], backtest_unavailable: 'Test individual contracts.',
+      quantity: 1, max_order_qty: 1800, max_position: 1800, max_orders_per_day: 20,
+      paper_only: false, backtest_only: false, capital_sizing: false, backtest_commission_per_unit: 0,
+      backtest_fixed_quantity: null, backtest_initial_capital: null, backtest_note: null,
+    }
+    const get = vi.spyOn(api, 'GET').mockResolvedValue({ data: catalog, response: new Response() })
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: { symbol, timeframe: '1m' }, response: new Response() })
+    try {
+      render(<MemoryRouter initialEntries={[`/strategies/${key}`]}>
+        <Routes><Route path="/strategies/:key" element={<StrategyDetail />} /></Routes>
+      </MemoryRouter>)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Add launcher' }))
+      expect(await screen.findByText('Launcher added. Start it from My Strategies to watch NIFTY 50.')).toBeInTheDocument()
+      expect(post).toHaveBeenCalledWith('/api/strategies', {
+        body: { deployment_key: key, account_id: 1, symbol, timeframe: '1m' },
+      })
+      expect(screen.queryByRole('heading', { name: 'Backtest data' })).not.toBeInTheDocument()
+    } finally {
+      get.mockRestore()
+      post.mockRestore()
+    }
+  })
+
   it.each(['fyers', 'arrow'])('shows the auto pair’s buy-only breakout and stop rules on %s', async (broker) => {
     selectedBroker.name = broker
     const key = 'nifty-open-reference-futures-1pt-tp50'

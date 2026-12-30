@@ -8,7 +8,7 @@ import { Page } from '../components/Page'
 import { Card, Empty, ErrorBox, NeedAccount, Note, Pill, Seg, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import StrategyTester from './StrategyTester'
 import { useSummary } from '../summary'
-import { EMA5_DEPLOYMENT, NIFTY_GREEN_CANDLE_ARM, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { EMA5_DEPLOYMENT, NIFTY_GREEN_CANDLE_ARM, NIFTY_REFERENCE_BREAKOUT_LAUNCHER, OPEN_REFERENCE_DERIVATIVES_DEPLOYMENT, catalogDeploymentKey, isOpeningReferenceDerivatives, openingOptionPairName, openingQuantityValue, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
 import { resolveParameters, StrategyParameterFields, type ParameterDraft } from '../components/StrategyParameterFields'
@@ -43,6 +43,8 @@ export default function StrategyDetail() {
   const paperSpotView = key === NIFTY_GREEN_CANDLE_ARM && params.get('mode') === 'paper'
   const greenArm = paperSpotView ? undefined : s?.green_option_arm
   const liveOptions = Boolean(account && greenArm?.brokers.includes(account.broker))
+  const launcher = s?.key === NIFTY_REFERENCE_BREAKOUT_LAUNCHER
+  const launcherBrokerRequired = launcher && account && !s.required_execution_brokers?.includes(account.broker)
   const deploymentMode = greenArm ? (liveOptions ? 'deploy' : 'options-broker-required')
     : s ? deploymentPanelMode(s, account) : 'none'
   const details = s && greenArm ? {
@@ -50,7 +52,7 @@ export default function StrategyDetail() {
     description: greenArm.description ?? 'Buy one ITM NIFTY call or put using its premium chart.',
   } : s
   const showDetails = !pairName || !!autoDetails
-  const tester = pairName ? autoDetails?.tester : s
+  const tester = pairName ? autoDetails?.tester : s?.backtest_unavailable ? undefined : s
   const deployView = pairName ? 'auto' : paperSpotView ? 'paper' : 'manual'
 
   return (
@@ -77,7 +79,10 @@ export default function StrategyDetail() {
               {account?.broker === 'paper' && <Link className="small" to="?mode=paper">Open the NIFTY spot paper strategy</Link>}
             </Card>
           )}
-          {deploymentMode === 'deploy' && account && <DeployPanel key={`${account.id}-${s.key}-${deployView}`} s={s} account={account} pairName={pairName} liveOptions={liveOptions} />}
+          {launcherBrokerRequired && <Card title="Options broker required" actions={<Link to="/accounts">Open broker accounts</Link>}>
+            <p className="small muted">Select an Arrow or FYERS account to launch the NIFTY option strategies.</p>
+          </Card>}
+          {deploymentMode === 'deploy' && account && !launcherBrokerRequired && <DeployPanel key={`${account.id}-${s.key}-${deployView}`} s={s} account={account} pairName={pairName} liveOptions={liveOptions} />}
           {pairName && (!account || !tester) && (
             <Suspense fallback={<Card title="Backtest data">Loading the NIFTY spot replay…</Card>}>
               <NiftySpotBacktest />
@@ -88,7 +93,7 @@ export default function StrategyDetail() {
           {showDetails && details && (
             <div className="split even" style={{ alignItems: 'start' }}>
               <Rules s={details} />
-              <Params s={s} showTitles={!!pairName} />
+              {(!launcher || s.params.length > 0) && <Params s={s} showTitles={!!pairName} />}
             </div>
           )}
           {pairName && (
@@ -247,6 +252,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
   const { strategies, reload } = useSummary()
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const launcher = s.key === NIFTY_REFERENCE_BREAKOUT_LAUNCHER
   const referenceDerivatives = isOpeningReferenceDerivatives(s.key)
   const includeDerivatives = referenceDerivatives || s.key === EMA5_DEPLOYMENT || s.reference_price !== undefined
   const spotArm = s.key === NIFTY_GREEN_CANDLE_ARM && account.broker === 'paper'
@@ -331,10 +337,13 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
     setNote(null)
     try {
       const inst = await unwrap<Instance & { warning?: string | null }>(
-        api.POST('/api/strategies', { body: { deployment_key: s.key, account_id: account.id, symbol: symbol.trim(), timeframe,
-          ...sizingBody(sizing), ...parameters } }),
+        api.POST('/api/strategies', { body: { deployment_key: s.key, account_id: account.id,
+          symbol: launcher ? s.default_symbol ?? symbol.trim() : symbol.trim(),
+          timeframe: launcher ? s.default_timeframe : timeframe,
+          ...(!launcher ? { ...sizingBody(sizing), ...parameters } : {}) } }),
       )
-      setNote(`Added on ${shortSymbol(inst.symbol)} ${inst.timeframe}, stopped. Start it from My strategies when you’re ready.${inst.warning ? ` Warning: ${inst.warning}` : ''}`)
+      setNote(launcher ? 'Launcher added. Start it from My Strategies to watch NIFTY 50.'
+        : `Added on ${shortSymbol(inst.symbol)} ${inst.timeframe}, stopped. Start it from My strategies when you’re ready.${inst.warning ? ` Warning: ${inst.warning}` : ''}`)
       reload()
     } catch (err) {
       setError(errorMessage(err))
@@ -368,7 +377,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
       <section className="card stack" id="deploy">
         <div>
           <h2 style={{ fontSize: 17 }}>Deploy on {account.label}</h2>
-          {!autoPair && !spotArm && <p className="small muted" style={{ marginTop: 4 }}>
+          {!autoPair && !spotArm && !launcher && <p className="small muted" style={{ marginTop: 4 }}>
             Added stopped. Once started, it places {account.broker === 'paper' ? 'simulated paper orders' : 'real orders'} on this account.
           </p>}
         </div>
@@ -384,7 +393,11 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
             {armed ? 'Armed' : busy ? 'Arming…' : 'Arm paper strategy'}
           </button></div>
         </form>}
-        {!autoPair && !spotArm && <form className="stack" onSubmit={submit}>
+        {launcher && <form className="stack tight" onSubmit={submit}>
+          <p className="small muted">Once started, watches NIFTY 50 and starts each newly selected option strategy with one lot on this account.</p>
+          <div><button type="submit" className="primary" disabled={busy}>{busy ? 'Adding…' : 'Add launcher'}</button></div>
+        </form>}
+        {!autoPair && !spotArm && !launcher && <form className="stack" onSubmit={submit}>
           <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
             <label className="field grow" style={{ minWidth: 220 }}>
               Instrument

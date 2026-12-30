@@ -29,7 +29,7 @@ import {
   useLoad,
 } from '../components/ui'
 import { useLive } from '../live'
-import { DEFAULT_RANGE, EMA5_DEPLOYMENT, NIFTY_GREEN_CANDLE_ARM, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
+import { DEFAULT_RANGE, EMA5_DEPLOYMENT, NIFTY_GREEN_CANDLE_ARM, NIFTY_REFERENCE_BREAKOUT_LAUNCHER, catalogDeploymentKey, isOpeningReferenceDerivatives, loadCatalog, loadPerformance, loadStrategies, openingOptionPairName, openingQuantityValue, presetRange, testSymbol, testTimeframe, sizingBody, sizingDraft, sizingValid, type SizingDraft } from '../strategies'
 import { pnlByStrategy, useSummary } from '../summary'
 import { InstrumentInput } from '../components/InstrumentInput'
 import { SizingFields } from '../components/SizingFields'
@@ -89,7 +89,7 @@ function Library({ account }: { account: Account | null | undefined }) {
 function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: Account | null | undefined; instances: Instance[] | undefined }) {
   const navigate = useNavigate()
   const pairName = openingOptionPairName(s.key)
-  const tester = pairName ? s.opening_option_details?.tester : s
+  const tester = pairName ? s.opening_option_details?.tester : s.backtest_unavailable ? undefined : s
   const tested = account && tester ? testSymbol(account, tester) : null
   const timeframe = testTimeframe(tester ?? s)
   const testerKey = tester?.key
@@ -120,7 +120,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
           {tags.map((t) => <span key={t} className="chip">{t}</span>)}
         </div>
       </div>
-      <div className="library-stats">
+      {!s.backtest_unavailable && <div className="library-stats">
         <div className="between">
           <span className="caps tiny">{tester ? `Backtest · ${DEFAULT_RANGE} · ${tested ? shortSymbol(tested) : 'NIFTY 50'} · ${timeframe}` : 'Backtest · Spot + Options'}</span>
         </div>
@@ -139,7 +139,7 @@ function LibraryCard({ s, account, instances }: { s: CatalogStrategy; account: A
             {!tester ? 'Replay the NIFTY index or the selected CE and PE premiums.' : !account ? 'Add a broker account to backtest it.' : !canTest ? 'Log in to the broker to backtest it.' : perf.error ? `Couldn’t backtest: ${perf.error}` : 'Backtesting…'}
           </div>
         )}
-      </div>
+      </div>}
       <Link to={report} className="library-go" onClick={(e) => e.stopPropagation()}>
         <span>{tester ? 'See performance report' : 'See strategy details'}</span>
         <Icon name="arrow" size={16} />
@@ -308,6 +308,7 @@ function InstanceCard({
   const path = { params: { path: { instance_id: inst.id } } }
   const isRunning = inst.active ?? inst.status === 'running'
   const auto = inst.opening_option
+  const launcher = inst.deployment_key === NIFTY_REFERENCE_BREAKOUT_LAUNCHER
   const enabled = isRunning || !!auto?.armed
   const stopped = !enabled && (inst.status === 'stopped' || inst.status === 'error')
   const blocked = needsLogin(account)
@@ -338,6 +339,7 @@ function InstanceCard({
 
   function toggle(on: boolean) {
     if (!on) {
+      if (launcher && !window.confirm('Stop the NIFTY launcher? Existing option strategies will keep running.')) return
       void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/stop', path))))
       return
     }
@@ -346,6 +348,7 @@ function InstanceCard({
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     const prompt = auto
       ? `Arm ${auto.side} for 09:15:30 IST? From 09:16:00 IST, it can place buy orders above the reference body high (${size} per trade) on ${where}.`
+      : launcher ? `Start the NIFTY launcher on ${where}? Newly selected option strategies will be started for live trading with one lot each.`
       : `Start ${inst.label} on ${inst.symbol}? It places ${account.broker === 'paper' ? 'simulated' : 'real'} orders (${size} per trade) on ${where}.`
     if (!window.confirm(prompt)) return
     void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/start', path))))
@@ -400,11 +403,11 @@ function InstanceCard({
         </div>
         <p className="small muted instance-desc">{inst.description}</p>
         <div className="actions">
-          <button className="sm" onClick={onSignals}>Signal log</button>
-          {!auto?.retired && (auto || !referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
+          {!launcher && <button className="sm" onClick={onSignals}>Signal log</button>}
+          {!launcher && !auto?.retired && (auto || !referenceDerivatives || isRunning) && <button className="sm" disabled={busy} onClick={() => setEditingQuantity(true)}>
             Edit quantity
           </button>}
-          {!auto && <button className="sm" disabled={busy || !stopped} onClick={() => {
+          {!launcher && !auto && <button className="sm" disabled={busy || !stopped} onClick={() => {
             if (!editing) setParameterDraft({})
             setEditing(!editing)
           }} title={stopped ? 'Change strategy setup' : 'Stop it first'}>
@@ -416,7 +419,10 @@ function InstanceCard({
         </div>
       </div>
 
-      <div className="instance-mid">
+      {launcher ? <div className="instance-mid">
+        <div className="k">NIFTY 50</div>
+        <div className="v mono">{fmtNum(inst.last_price)}</div>
+      </div> : <div className="instance-mid">
         {editing ? (
           <form className="stack tight" onSubmit={save}>
             <label className="field">
@@ -463,7 +469,7 @@ function InstanceCard({
             })}
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="instance-side">
         <div className="row" style={{ flexWrap: 'nowrap', gap: 10 }}>
@@ -473,10 +479,10 @@ function InstanceCard({
           {!auto?.retired && <Switch on={enabled} label={auto ? (enabled ? 'Disarm' : 'Arm') : (enabled ? 'Stop' : 'Start')} onChange={toggle} disabled={busy || (!enabled && (!stopped || (!auto && blocked)))} />}
         </div>
         {auto && enabled && <span className="small muted">{auto.status ?? 'Waiting for 09:15:30 selection'}</span>}
-        <div style={{ textAlign: 'right' }}>
+        {!launcher && <div style={{ textAlign: 'right' }}>
           <div className="small muted">Today</div>
           <Pnl value={todayPnl ?? null} className="figure md" />
-        </div>
+        </div>}
       </div>
 
       {(blocked && !isRunning) || inst.last_error || note ? (

@@ -258,6 +258,8 @@ export interface CatalogStrategy extends StrategyParameters {
   backtest_initial_capital: number | null
   /** Shown above its tester results when the backtest differs from live trading. */
   backtest_note: string | null
+  backtest_unavailable?: string | null
+  required_execution_brokers?: Account['broker'][]
   /** Fixed signal instrument, in FYERS notation, when the tester cannot use other charts. */
   backtest_symbol?: string | null
   /** Fixed underlying used only by the options tester. */
