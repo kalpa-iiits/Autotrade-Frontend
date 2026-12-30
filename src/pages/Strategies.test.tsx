@@ -35,7 +35,7 @@ vi.mock('../strategies', async (importOriginal) => ({
       {
         key: keys.tp50, label: 'Opening Reference TP 50', tags: [], default_timeframe: '1m',
         opening_option_details: {
-          description: 'Buy each option on a 09:22 high breakout. After a stop, wait for a trade strictly inside the range. Take profit at +80 premium points.',
+          description: 'Buy each option above its opening candle body high. After a stop, wait for a trade strictly inside the range. Take profit at +80 premium points.',
           tester: {
             key: keys.replay, backtest_symbol: 'NSE:NIFTY50-INDEX', default_timeframe: '1m', backtest_fixed_quantity: 65,
           },
@@ -59,7 +59,7 @@ it('shows the remaining auto pair and excludes retired and stopped option legs f
     return within(heading.closest('section')!)
   }
 
-  const auto = await card('NIFTY 09:22 Crossover Arm')
+  const auto = await card('NIFTY 09:16 Crossover Arm')
   expect(auto.getByText('Running', { exact: true })).toBeInTheDocument()
   expect(auto.getByText('Buy only', { exact: true })).toBeInTheDocument()
   expect(auto.getByText(/After a stop, wait for a trade strictly inside the range/)).toBeInTheDocument()

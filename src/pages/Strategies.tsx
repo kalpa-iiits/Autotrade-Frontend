@@ -343,7 +343,7 @@ function InstanceCard({
       : referenceDerivatives && inst.fixed_quantity === null ? 'one contract lot' : `${inst.sized_quantity ?? inst.quantity} units`
     const where = account.broker === 'paper' ? `${account.label} (paper: simulated orders)` : account.label
     const prompt = auto
-      ? `Arm ${auto.side} for 09:20 IST? With both legs armed, it can place buy orders on a 09:22 high breakout (${size} per trade) on ${where}.`
+      ? `Arm ${auto.side} for 09:15:30 IST? From 09:16:00 IST, it can place buy orders above the reference body high (${size} per trade) on ${where}.`
       : `Start ${inst.label} on ${inst.symbol}? It places ${account.broker === 'paper' ? 'simulated' : 'real'} orders (${size} per trade) on ${where}.`
     if (!window.confirm(prompt)) return
     void act(async () => onChange(await unwrap<Instance>(api.POST('/api/strategies/{instance_id}/start', path))))
@@ -467,7 +467,7 @@ function InstanceCard({
           </span>
           {!auto?.retired && <Switch on={enabled} label={auto ? (enabled ? 'Disarm' : 'Arm') : (enabled ? 'Stop' : 'Start')} onChange={toggle} disabled={busy || (!enabled && (!stopped || (!auto && blocked)))} />}
         </div>
-        {auto && enabled && <span className="small muted">{auto.status ?? 'Waiting for 09:20 selection'}</span>}
+        {auto && enabled && <span className="small muted">{auto.status ?? 'Waiting for 09:15:30 selection'}</span>}
         <div style={{ textAlign: 'right' }}>
           <div className="small muted">Today</div>
           <Pnl value={todayPnl ?? null} className="figure md" />

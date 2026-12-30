@@ -300,7 +300,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
     const quantities = OPTION_SIDES.map((side) => `${side} ${quantityValue(side) ? `${quantityValue(side)} units` : 'one exchange lot'}`)
     const selection = optionArm
       ? 'This enables live option orders after a red premium candle, with one position across both legs.'
-      : 'The pair is selected at 09:20 IST. Each option can be bought on a break above its own 09:22 candle high.'
+      : 'The pair is selected at 09:15:30 IST. From 09:16:00 IST, each option can be bought above its own 09:15:30–09:16:00 candle body high.'
     if (!window.confirm(`Arm ${name} on ${account.label}? ${selection} ${quantities.join(', ')} per trade.`)) return
     setBusy(true)
     setError(null)
@@ -313,7 +313,7 @@ function DeployPanel({ s, account, pairName, liveOptions }: { s: CatalogStrategy
         pe_quantity: openingQuantity.PE === undefined ? undefined : (Number(openingQuantity.PE) || null),
       } }))
       setNote(optionArm ? 'CE + PE is armed. Monitor the shared position in My strategies.'
-        : 'CE and PE are armed for the 09:20 IST selection. Manage each leg in My strategies.')
+        : 'CE and PE are armed for the 09:15:30 IST selection. Manage each leg in My strategies.')
       reload()
     } catch (err) {
       setError(errorMessage(err))
