@@ -31,8 +31,13 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
   const size = Number(params.get('size'))
   const qty = readTradeUnits(params.get('qty'))
   const lots = Number(params.get('lots'))
+  const referenceQuery = params.get('ref')
+  const reference = s.backtest_reference
+    ? referenceQuery === 'ema' || referenceQuery === 'vwap' ? referenceQuery : s.backtest_reference
+    : undefined
   const parameters: StrategyParameters = {}
   for (const field of STRATEGY_PARAMETERS) {
+    if (field.key === 'ema_length' && reference === 'vwap') continue
     const initial = s[field.key]
     if (supportsParameter(field, initial)) parameters[field.key] = readParameter(field, params.get(field.query)) ?? initial
   }
@@ -48,8 +53,9 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
     preset,
     range,
     capital,
+    reference,
     parameters,
-    parameterKey: JSON.stringify(parameters),
+    parameterKey: JSON.stringify({ reference, ...parameters }),
     sizePct: size > 0 && size <= 100 ? size : DEFAULT_SIZE_PCT,
     /** Fixed units per entry, or null to size from sizePct of the equity. */
     fixedQty: s.backtest_quantity_locked ? s.backtest_fixed_quantity
@@ -67,6 +73,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
 }
 
 function replaySettings(t: ReturnType<typeof useTesterParams>, options?: OptionReplay) {
+  if (t.reference) return { ...options, ...t.parameters, backtest_reference: t.reference }
   return Object.keys(t.parameters).length ? { ...options, ...t.parameters } : options
 }
 
@@ -107,6 +114,7 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
   const d = ready && perf.data?.symbol === t.symbol && perf.data.timeframe === t.timeframe && (!optionsMode || !perf.error) &&
     Boolean(perf.data.option_lots) === optionsMode &&
     (perf.data.option_expiry ?? undefined) === options?.option_expiry &&
+    (!t.reference || perf.data.backtest_reference === t.reference) &&
     STRATEGY_PARAMETERS.every(({ key }) => t.parameters[key] == null || perf.data?.[key] === t.parameters[key]) ? perf.data : undefined
   const candleDescription = archivedSeconds && !optionsMode ? 'five-second' : secondsReplay ? (optionsMode ? 'five-second option' : 'five-second index')
     : optionsMode && pairReplay ? 'one-minute option' : 'one-minute'
@@ -132,6 +140,9 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
         {hasOptionsReplay(s) && <Seg label="Backtest market" value={t.mode}
           options={[{ value: 'spot', label: 'Spot' }, { value: 'options', label: 'Options' }]}
           onChange={(mode) => t.set({ market: mode === t.defaultMarket ? null : mode })} />}
+        {t.reference && <Seg label="Reference line" value={t.reference}
+          options={[{ value: 'ema', label: 'EMA' }, { value: 'vwap', label: 'VWAP' }]}
+          onChange={(reference) => t.set({ ref: reference === s.backtest_reference ? null : reference })} />}
         {t.fixedSymbol ? (
           <div className="tester-fixed-symbol" aria-label="Instrument">
             <Icon name="search" size={15} className="muted" /><span className="mono">{t.symbol}</span>

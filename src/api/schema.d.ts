@@ -2367,6 +2367,7 @@ export interface operations {
                 daily_profit_points?: number | null;
                 daily_trade_cap?: number | null;
                 reference_price?: number | null;
+                backtest_reference?: ("ema" | "vwap") | null;
             };
             header?: {
                 authorization?: string | null;
@@ -2416,6 +2417,7 @@ export interface operations {
                 daily_profit_points?: number | null;
                 daily_trade_cap?: number | null;
                 reference_price?: number | null;
+                backtest_reference?: ("ema" | "vwap") | null;
             };
             header?: {
                 authorization?: string | null;

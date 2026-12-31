@@ -1,6 +1,6 @@
 // Shared by the strategy list and a strategy's page: loading the catalog and the strategy tester.
 import { api, unwrap } from './api/client'
-import type { Account, CatalogList, CatalogStrategy, Instance, InstrumentSuggestion, Performance, PerformanceMatrix, SizeMode, StrategiesList, StrategyParameters } from './api/types'
+import type { Account, BacktestReference, CatalogList, CatalogStrategy, Instance, InstrumentSuggestion, Performance, PerformanceMatrix, SizeMode, StrategiesList, StrategyParameters } from './api/types'
 import { istDay } from './components/ui'
 
 export const DEFAULT_CAPITAL = 500_000
@@ -115,7 +115,7 @@ export function loadOptionExpiries(accountId: number, symbol: string, asOf?: str
 }
 
 export type OptionReplay = { option_expiry?: string; option_lots: number }
-export type ReplaySettings = Partial<OptionReplay> & StrategyParameters
+export type ReplaySettings = Partial<OptionReplay> & StrategyParameters & { backtest_reference?: BacktestReference }
 
 export function loadPerformance(key: string, accountId: number, symbol: string, timeframe: string, range: DateRange, capital = DEFAULT_CAPITAL, sizePct = DEFAULT_SIZE_PCT, fixedQty: number | null = null, settings?: ReplaySettings) {
   return unwrap<Performance>(

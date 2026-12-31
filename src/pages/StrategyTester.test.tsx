@@ -71,6 +71,26 @@ it('defaults the reference breakout tester to five seconds and waits for the ref
   })
 })
 
+it('switches the backtest reference between EMA and VWAP', async () => {
+  const account = { id: 7, broker: 'paper' } as Account
+  const strategy = {
+    key: 'nifty-ema200-tp28', default_timeframe: '5s', timeframes: ['5s'],
+    backtest_reference: 'ema', backtest_spot_five_second: true, ema_length: 200,
+  } as CatalogStrategy
+  render(<MemoryRouter><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({
+    backtest_reference: 'ema', ema_length: 200,
+  }))
+  fireEvent.click(screen.getByRole('button', { name: 'VWAP' }))
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ backtest_reference: 'vwap' }))
+  expect(screen.queryByRole('button', { name: 'EMA 200' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'EMA' }))
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({
+    backtest_reference: 'ema', ema_length: 200,
+  }))
+})
+
 it('applies edited strategy parameters to both spot and options replays', async () => {
   const account = { id: 7, broker: 'paper' } as Account
   const strategy = {

@@ -236,8 +236,11 @@ export interface StrategyParameters {
   reference_price?: number | null
 }
 
+export type BacktestReference = 'ema' | 'vwap'
+
 /** A strategy defined in code, for the strategy list and its page (GET /api/strategies/catalog). */
 export interface CatalogStrategy extends StrategyParameters {
+  backtest_reference?: BacktestReference | null
   key: string
   label: string
   strategy: string
@@ -345,6 +348,7 @@ export interface BacktestTrade {
 
 /** GET /api/strategies/catalog/{key}/performance: the strategy tester on one timeframe and range. */
 export interface Performance extends StrategyParameters {
+  backtest_reference?: BacktestReference
   deployment_key: string
   symbol: string
   timeframe: string
