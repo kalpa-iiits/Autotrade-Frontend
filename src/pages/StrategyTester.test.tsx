@@ -91,6 +91,22 @@ it('switches the backtest reference between EMA and VWAP', async () => {
   }))
 })
 
+it('keeps the Arrow VWAP tester on VWAP when opening an old EMA link', async () => {
+  const account = { id: 7, broker: 'arrow' } as Account
+  const strategy = {
+    key: 'nifty-vwap-15m-options-arrow', default_timeframe: '15m', timeframes: ['15m'],
+    backtest_reference: 'vwap', backtest_references: ['vwap'], backtest_spot_five_second: true,
+    backtest_weekly_options: true, backtest_default_market: 'options', ema_length: 200,
+  } as CatalogStrategy
+  render(<MemoryRouter initialEntries={['/?ref=ema&ema=50']}><StrategyTester s={strategy} account={account} /></MemoryRouter>)
+
+  await waitFor(() => expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({
+    option_lots: 1, backtest_reference: 'vwap',
+  }))
+  expect(screen.queryByRole('button', { name: 'EMA' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /EMA \d+/ })).not.toBeInTheDocument()
+})
+
 it('applies edited strategy parameters to both spot and options replays', async () => {
   const account = { id: 7, broker: 'paper' } as Account
   const strategy = {

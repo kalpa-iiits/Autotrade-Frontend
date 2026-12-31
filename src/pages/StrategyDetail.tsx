@@ -181,7 +181,7 @@ function Params({ s, showTitles }: { s: CatalogStrategy; showTitles: boolean }) 
         </table>
       </div>
       <div className="table-foot">{s.reference_price !== undefined ? 'Set the reference price for each instrument when deploying or testing.'
-        : s.ema_length != null ? 'These are the defaults. Set the parameters for each backtest or paper strategy.'
+        : s.ema_length != null || s.take_profit_points != null ? 'These are the defaults. Adjust supported settings when adding a strategy or running a backtest.'
         : 'Set in backend code (app/strategies/deployments.py); the same for every instance.'}</div>
     </Card>
   )

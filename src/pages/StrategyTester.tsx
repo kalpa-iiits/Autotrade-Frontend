@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { brokerTitle, needsLogin } from '../accounts'
-import type { Account, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Performance, StrategyParameters, TesterStats } from '../api/types'
+import type { Account, BacktestReference, BacktestTrade, CatalogStrategy, InstrumentSuggestion, Performance, StrategyParameters, TesterStats } from '../api/types'
 import { Icon } from '../components/icons'
 import { TesterChart, type TesterSeries } from '../components/TesterChart'
 import { readParameter, STRATEGY_PARAMETERS, StrategyParameterField, supportsParameter, type ParameterField } from '../components/StrategyParameterFields'
@@ -9,6 +9,7 @@ import { Empty, ErrorBox, Note, Seg, fmtCompact, fmtDate, fmtMoney, fmtNum, fmtQ
 import { DEFAULT_CAPITAL, DEFAULT_RANGE, DEFAULT_SIZE_PCT, RANGE_PRESETS, loadMatrix, loadOptionExpiries, loadPerformance, presetRange, readTradeUnits, searchInstruments, testSymbol, testTimeframe, type DateRange, type OptionReplay, type RangePreset } from '../strategies'
 
 type View = 'overview' | 'summary' | 'trades'
+const DEFAULT_REFERENCES: readonly BacktestReference[] = ['ema', 'vwap']
 
 function hasOptionsReplay(s: CatalogStrategy) {
   return s.backtest_option_shorts || s.backtest_option_pair || s.backtest_weekly_options
@@ -38,8 +39,10 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
   const referenceQuery = params.get('ref')
   const timeframes = s.backtest_timeframes ?? s.timeframes
   const requestedTimeframe = params.get('tf') ?? ''
+  const references = s.backtest_references ?? DEFAULT_REFERENCES
+  const selectedReference = references.find((candidate) => candidate === referenceQuery)
   const reference = s.backtest_reference
-    ? referenceQuery === 'ema' || referenceQuery === 'vwap' ? referenceQuery : s.backtest_reference
+    ? selectedReference ?? s.backtest_reference
     : undefined
   const parameters: StrategyParameters = {}
   for (const field of STRATEGY_PARAMETERS) {
@@ -61,6 +64,7 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
     range,
     capital,
     reference,
+    references,
     parameters,
     parameterKey: JSON.stringify({ reference, ...parameters }),
     sizePct: size > 0 && size <= 100 ? size : DEFAULT_SIZE_PCT,
@@ -147,8 +151,8 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
         {hasOptionsReplay(s) && <Seg label="Backtest market" value={t.mode}
           options={[{ value: 'spot', label: 'Spot' }, { value: 'options', label: 'Options' }]}
           onChange={(mode) => t.set({ market: mode === t.defaultMarket ? null : mode })} />}
-        {t.reference && <Seg label="Reference line" value={t.reference}
-          options={[{ value: 'ema', label: 'EMA' }, { value: 'vwap', label: 'VWAP' }]}
+        {t.reference && t.references.length > 1 && <Seg label="Reference line" value={t.reference}
+          options={t.references.map((value) => ({ value, label: value.toUpperCase() }))}
           onChange={(reference) => t.set({ ref: reference === s.backtest_reference ? null : reference })} />}
         {t.fixedSymbol ? (
           <div className="tester-fixed-symbol" aria-label="Instrument">
