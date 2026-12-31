@@ -14,6 +14,10 @@ function hasOptionsReplay(s: CatalogStrategy) {
   return s.backtest_option_shorts || s.backtest_option_pair || s.backtest_weekly_options
 }
 
+function timeframeLabel(timeframe: string) {
+  return timeframe === '60m' ? '1h' : timeframe
+}
+
 /** Settings of the tester, kept in the URL so a link reopens the same report. */
 function useTesterParams(s: CatalogStrategy, account: Account) {
   const [params, setParams] = useSearchParams()
@@ -32,6 +36,8 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
   const qty = readTradeUnits(params.get('qty'))
   const lots = Number(params.get('lots'))
   const referenceQuery = params.get('ref')
+  const timeframes = s.backtest_timeframes ?? s.timeframes
+  const requestedTimeframe = params.get('tf') ?? ''
   const reference = s.backtest_reference
     ? referenceQuery === 'ema' || referenceQuery === 'vwap' ? referenceQuery : s.backtest_reference
     : undefined
@@ -49,7 +55,8 @@ function useTesterParams(s: CatalogStrategy, account: Account) {
     lots: Number.isSafeInteger(lots) && lots > 0 ? lots : 1,
     fixedSymbol,
     symbol: (!fixedSymbol && params.get('symbol')) || testSymbol(account, { backtest_symbol: fixedSymbol }),
-    timeframe: s.timeframes.includes(params.get('tf') ?? '') ? params.get('tf')! : testTimeframe(s),
+    timeframe: timeframes.includes(requestedTimeframe) ? requestedTimeframe : testTimeframe(s),
+    timeframes,
     preset,
     range,
     capital,
@@ -163,12 +170,12 @@ export default function StrategyTester({ s, account }: { s: CatalogStrategy; acc
             {expiries?.map((date) => <option key={date} value={date}>{fmtDate(date)} expiry</option>)}
           </select>
         )}
-        <Dropdown label={<span className="mono">{t.timeframe}</span>} icon="market" title="Timeframe">
+        <Dropdown label={<span className="mono">{timeframeLabel(t.timeframe)}</span>} icon="market" title="Timeframe">
           {(close) => (
             <div className="menu-list">
-              {s.timeframes.map((tf) => (
+              {t.timeframes.map((tf) => (
                 <button key={tf} className={`menu-item ${tf === t.timeframe ? 'active' : ''}`} onClick={() => { t.set({ tf }); close() }}>
-                  <span className="mono grow">{tf}</span>
+                  <span className="mono grow">{timeframeLabel(tf)}</span>
                 </button>
               ))}
             </div>
@@ -537,7 +544,7 @@ function Overview({ d, s, account, t, options }: { d: Performance; s: CatalogStr
           <TesterChart trades={d.trades} buyHold={d.buy_hold} start={d.start} end={d.end} show={show} pnlLabel={pnlLabel(d)} />
         </div>
       </div>
-      {(!options || s.timeframes.length > 1) && <Compare s={s} account={account} t={t} pnlHeading={pnlLabel(d)} options={options} />}
+      {(!options || t.timeframes.length > 1) && <Compare s={s} account={account} t={t} pnlHeading={pnlLabel(d)} options={options} />}
     </>
   )
 }
@@ -557,10 +564,10 @@ function Compare({ s, account, t, pnlHeading, options }: { s: CatalogStrategy; a
           <div style={{ fontWeight: 600 }}>Compare timeframes</div>
           <div className="small muted" style={{ marginTop: 2 }}>The same {shortSymbol(t.symbol)} range on every timeframe. Click a row to open it.</div>
         </div>
-        {!asked && <button className="sm" onClick={() => setAsked(true)}>Run on all {s.timeframes.length} timeframes</button>}
+        {!asked && <button className="sm" onClick={() => setAsked(true)}>Run on all {t.timeframes.length} timeframes</button>}
       </div>
       <ErrorBox error={m.error} />
-      {asked && !m.data && !m.error && <div className="small muted" style={{ padding: '4px 16px 16px' }}>Backtesting {s.timeframes.join(', ')}…</div>}
+      {asked && !m.data && !m.error && <div className="small muted" style={{ padding: '4px 16px 16px' }}>Backtesting {t.timeframes.map(timeframeLabel).join(', ')}…</div>}
       {m.data && (
         <div className="table-wrap">
           <table className="matrix">
@@ -575,15 +582,15 @@ function Compare({ s, account, t, pnlHeading, options }: { s: CatalogStrategy; a
               </tr>
             </thead>
             <tbody>
-              {s.timeframes.map((tf) => {
+              {t.timeframes.map((tf) => {
                 const c = m.data!.timeframes[tf]
                 if (!c) {
                   const reason = m.data!.unavailable?.[tf]
-                  return reason ? <tr key={tf}><td className="mono">{tf}</td><td colSpan={5} className="muted">{reason}</td></tr> : null
+                  return reason ? <tr key={tf}><td className="mono">{timeframeLabel(tf)}</td><td colSpan={5} className="muted">{reason}</td></tr> : null
                 }
                 return (
                   <tr key={tf} className={`cell ${tf === t.timeframe ? 'on' : ''}`} onClick={() => t.set({ tf })}>
-                    <td className="mono">{tf}</td>
+                    <td className="mono">{timeframeLabel(tf)}</td>
                     <td className={`num ${c.net_pnl > 0 ? 'pos' : c.net_pnl < 0 ? 'neg' : ''}`}>{fmtMoney(c.net_pnl, { sign: true })}<div className="sub">{pct(c.net_pnl_pct, true)}</div></td>
                     <td className="num">{fmtMoney(c.max_drawdown)}<div className="sub">{pct(c.max_drawdown_pct)}</div></td>
                     <td className="num">{pct(c.win_rate)}<div className="sub">{c.wins}/{c.trades}</div></td>

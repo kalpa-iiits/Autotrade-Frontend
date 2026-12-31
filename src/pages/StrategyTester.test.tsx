@@ -95,6 +95,7 @@ it('applies edited strategy parameters to both spot and options replays', async 
   const account = { id: 7, broker: 'paper' } as Account
   const strategy = {
     key: 'nifty-ema200-tp28', default_timeframe: '5s', timeframes: ['5s', '10s', '30s', '1m', '5m'],
+    backtest_timeframes: ['5s', '10s', '30s', '1m', '5m', '10m', '15m', '30m', '60m'],
     take_profit_points: 28, ema_length: 200, daily_profit_points: 100, daily_trade_cap: 50,
     backtest_spot_five_second: true, backtest_weekly_options: true,
     backtest_fixed_quantity: 65, backtest_option_symbol: 'NSE:NIFTY50-INDEX',
@@ -136,7 +137,7 @@ it('applies edited strategy parameters to both spot and options replays', async 
   expect(screen.getByRole('button', { name: 'Trade cap off' })).toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('button', { name: '5s' }))
-  for (const timeframe of ['10s', '30s', '1m', '5m']) {
+  for (const timeframe of ['10s', '30s', '1m', '5m', '10m', '15m', '30m', '1h']) {
     expect(screen.getByRole('button', { name: timeframe })).toBeInTheDocument()
   }
   fireEvent.click(screen.getByRole('button', { name: '5m' }))
@@ -145,6 +146,12 @@ it('applies edited strategy parameters to both spot and options replays', async 
   fireEvent.click(screen.getByRole('button', { name: 'Options' }))
   await waitFor(() => {
     expect(vi.mocked(loadPerformance).mock.lastCall?.[3]).toBe('5m')
+    expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ option_lots: 1, ...limits })
+  })
+  fireEvent.click(screen.getByRole('button', { name: '5m' }))
+  fireEvent.click(screen.getByRole('button', { name: '1h' }))
+  await waitFor(() => {
+    expect(vi.mocked(loadPerformance).mock.lastCall?.[3]).toBe('60m')
     expect(vi.mocked(loadPerformance).mock.lastCall?.[8]).toEqual({ option_lots: 1, ...limits })
   })
 })

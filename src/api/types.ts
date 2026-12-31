@@ -241,6 +241,7 @@ export type BacktestReference = 'ema' | 'vwap'
 /** A strategy defined in code, for the strategy list and its page (GET /api/strategies/catalog). */
 export interface CatalogStrategy extends StrategyParameters {
   backtest_reference?: BacktestReference | null
+  backtest_timeframes?: string[]
   key: string
   label: string
   strategy: string
