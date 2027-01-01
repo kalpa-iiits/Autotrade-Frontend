@@ -446,4 +446,5 @@ export interface BestBidOffer {
 export type TickerMessage =
   | { type: 'welcome'; account_id: number; broker: string }
   | { type: 'tick'; account_id: number; symbol: string; ltp: number; depth?: BestBidOffer | null }
+  | { type: 'bbo'; symbol: string; depth: BestBidOffer | null }
   | { type: 'ack' | 'error' | 'pong'; action?: string; request_id?: string; [key: string]: unknown }

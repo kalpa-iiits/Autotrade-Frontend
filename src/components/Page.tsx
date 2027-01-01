@@ -11,12 +11,14 @@ export function Page({
   sub,
   actions,
   band,
+  bodyClassName,
   children,
 }: {
   title: ReactNode
   sub?: ReactNode
   actions?: ReactNode
   band?: boolean
+  bodyClassName?: string
   children: ReactNode
 }) {
   const account = useCurrentAccount()
@@ -43,7 +45,7 @@ export function Page({
           )}
         </div>
       )}
-      <div className="page-body">{children}</div>
+      <div className={bodyClassName ? `page-body ${bodyClassName}` : 'page-body'}>{children}</div>
     </>
   )
 }

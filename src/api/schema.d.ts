@@ -800,6 +800,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/{account_id}/manual-trading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prepared Options */
+        get: operations["prepared_options_api_accounts__account_id__manual_trading_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/{account_id}/manual-trading/tick-size": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manual Option Tick Size */
+        get: operations["manual_option_tick_size_api_accounts__account_id__manual_trading_tick_size_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/{account_id}/manual-trading/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Option */
+        post: operations["prepare_option_api_accounts__account_id__manual_trading_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -963,6 +1014,46 @@ export interface components {
             acknowledgement: components["schemas"]["LatencyMetric"];
             fill: components["schemas"]["LatencyMetric"];
         };
+        /** ManualOptionStatus */
+        ManualOptionStatus: {
+            /** Lots */
+            lots: number;
+            /** Stop Loss Points */
+            stop_loss_points: number;
+            /** Take Profit Points */
+            take_profit_points: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "PE" | "CE";
+            /** Quantity */
+            quantity: number;
+            /**
+             * Expiry
+             * Format: date
+             */
+            expiry: string;
+            /** Revision */
+            revision: string;
+            /** Instance Id */
+            instance_id: number;
+            /** Symbol */
+            symbol: string;
+            /** Running */
+            running: boolean;
+            /** Busy */
+            busy: boolean;
+            /** Position */
+            position: number;
+            /** Error */
+            error: string | null;
+        };
+        /** ManualOptionTickSize */
+        ManualOptionTickSize: {
+            /** Tick Size */
+            tick_size: number | null;
+        };
         /** Me */
         Me: {
             /** Username */
@@ -1071,6 +1162,22 @@ export interface components {
             quantity: number;
             /** Avg Price */
             avg_price: number;
+        };
+        /** PrepareManualOption */
+        PrepareManualOption: {
+            /** Lots */
+            lots: number;
+            /** Stop Loss Points */
+            stop_loss_points: number;
+            /** Take Profit Points */
+            take_profit_points: number;
+            /** Symbol */
+            symbol: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "PE" | "CE";
         };
         /**
          * Product
@@ -2741,6 +2848,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LatencySummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepared_options_api_accounts__account_id__manual_trading_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualOptionStatus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    manual_option_tick_size_api_accounts__account_id__manual_trading_tick_size_get: {
+        parameters: {
+            query: {
+                symbol: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualOptionTickSize"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_option_api_accounts__account_id__manual_trading_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareManualOption"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualOptionStatus"];
                 };
             };
             /** @description Validation Error */

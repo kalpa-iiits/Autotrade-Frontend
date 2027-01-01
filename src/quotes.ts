@@ -15,15 +15,18 @@ export interface Quote {
   depth?: BestBidOffer | null
 }
 
+export type BboQuote = Pick<Quote, 'at' | 'depth'>
+
 const HISTORY = 60
 
 /**
  * Live prices for `symbols` over the account's /ws/tickers socket. Subscribes the whole list on
  * every (re)connect and follows changes to it.
  */
-export function useQuotes(accountId: number, symbols: string[]) {
+export function useQuotes(accountId: number, symbols: string[], includeDepth = false) {
   const { signedOut } = useAuth()
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
+  const [books, setBooks] = useState<Record<string, BboQuote>>({})
   const [state, setState] = useState<SocketState>('closed')
   const [error, setError] = useState<string | null>(null)
   const wanted = useRef(symbols)
@@ -32,7 +35,7 @@ export function useQuotes(accountId: number, symbols: string[]) {
   const [socket] = useState(
     () =>
       new ReconnectingSocket<TickerMessage>(`/api/accounts/${accountId}/ws/tickers`, {
-        onOpen: (s) => wanted.current.length && s.send({ action: 'subscribe', symbols: wanted.current }),
+        onOpen: (s) => wanted.current.length && s.send({ action: 'subscribe', symbols: wanted.current, include_depth: includeDepth }),
         onUnauthorized: () => signedOut(),
       }),
   )
@@ -48,6 +51,8 @@ export function useQuotes(accountId: number, symbols: string[]) {
           const history = [...(old?.history ?? []), msg.ltp].slice(-HISTORY)
           return { ...q, [msg.symbol]: { ltp: msg.ltp, prev: old?.ltp, history, at: Date.now(), depth: msg.depth } }
         })
+      } else if (msg.type === 'bbo') {
+        setBooks((b) => ({ ...b, [msg.symbol]: { at: Date.now(), depth: msg.depth } }))
       } else if (msg.type === 'error') {
         setError(typeof msg.error === 'string' ? msg.error : JSON.stringify(msg.error))
       } else if (msg.type === 'ack') {
@@ -69,12 +74,12 @@ export function useQuotes(accountId: number, symbols: string[]) {
     wanted.current = symbols
     const added = symbols.filter((s) => !before.has(s))
     const removed = [...before].filter((s) => !now.has(s))
-    if (added.length) socket.send({ action: 'subscribe', symbols: added })
+    if (added.length) socket.send({ action: 'subscribe', symbols: added, include_depth: includeDepth })
     if (removed.length) socket.send({ action: 'unsubscribe', symbols: removed })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, socket])
+  }, [key, socket, includeDepth])
 
-  return { quotes, state, error }
+  return { quotes, books, state, error }
 }
 
 export interface DayStats {

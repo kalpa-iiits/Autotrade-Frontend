@@ -11,11 +11,13 @@ import { fmtMoney, fmtNum, istDay, shortSymbol } from './components/ui'
 import { LiveProvider, useLive } from './live'
 import { isIstWeekday } from './market'
 import Accounts from './pages/Accounts'
+import Backtesting from './pages/Backtesting'
 import Dashboard from './pages/Dashboard'
 import Landing from './pages/Landing'
 import Legal from './pages/Legal'
 import { LEGAL_DOCS } from './pages/legalDocs'
 import Login from './pages/Login'
+import ManualTrading from './pages/ManualTrading'
 import Market, { loadWatchlist } from './pages/Market'
 import Orders from './pages/Orders'
 import Settings from './pages/Settings'
@@ -62,11 +64,31 @@ function Gate() {
   )
 }
 
+const SIDEBAR_COLLAPSED_KEY = 'autotrade.sidebar.collapsed'
+
 function Shell() {
   const { pathname } = useLocation()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  function toggleSidebar() {
+    const next = !sidebarCollapsed
+    setSidebarCollapsed(next)
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next))
+    } catch {
+      // Keep the current layout even if browser storage is unavailable.
+    }
+  }
+
   return (
-    <div className="shell">
-      <Sidebar />
+    <div className={sidebarCollapsed ? 'shell sidebar-collapsed' : 'shell'}>
+      <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
       <main className="content">
         {/* A page that crashes shows its error here; the sidebar stays, and moving to another page tries again. */}
         <ErrorBoundary key={pathname}>
@@ -74,6 +96,8 @@ function Shell() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/market" element={<Market />} />
+          <Route path="/manual-trading" element={<ManualTrading />} />
+          <Route path="/backtesting" element={<Backtesting />} />
           <Route path="/trades" element={<Trades />} />
           <Route path="/strategies" element={<Strategies />} />
           <Route path="/my-strategies" element={<MyStrategies />} />
@@ -93,7 +117,7 @@ function Shell() {
 
 // ---------- sidebar ----------
 
-function Sidebar() {
+function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { user, logout } = useAuth()
   const { accounts } = useAccounts()
   const { orders, strategies, reload } = useSummary()
@@ -127,18 +151,26 @@ function Sidebar() {
           </span>
           CloudTrader
         </NavLink>
-        <button className="ghost menu-toggle" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
+        <button className="ghost sidebar-toggle" type="button"
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!collapsed} aria-controls="app-sidebar-menu" onClick={onToggle}>
+          <Icon name={collapsed ? 'sidebarExpand' : 'sidebarCollapse'} size={18} />
+        </button>
+        <button className="ghost menu-toggle" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={menuOpen} aria-controls="app-sidebar-menu" onClick={() => setMenuOpen((o) => !o)}>
           <Icon name={menuOpen ? 'close' : 'menu'} size={18} />
         </button>
       </div>
       {/* Picking a page closes the menu on narrow screens. */}
-      <div className="sidebar-menu" onClick={(e) => { if ((e.target as Element).closest('a')) setMenuOpen(false) }}>
+      <div className="sidebar-menu" id="app-sidebar-menu" onClick={(e) => { if ((e.target as Element).closest('a')) setMenuOpen(false) }}>
       <AccountSwitcher />
 
       <div className="nav-section caps">Overview</div>
       <NavItem to="/" icon="dashboard" label="Dashboard" />
       <div className="nav-section caps">Trade</div>
       <NavItem to="/market" icon="market" label="Market" />
+      <NavItem to="/manual-trading" icon="trades" label="Manual Trading" />
+      <NavItem to="/backtesting" icon="market" label="Backtesting" />
       <NavItem to="/orders" icon="orders" label="Orders" meta={orders.data?.length ? <span className="meta">{orders.data.length}</span> : null} />
       <NavItem to="/trades" icon="trades" label="Trades" />
       <div className="nav-section caps">Automate</div>
@@ -374,6 +406,8 @@ function Palette() {
     const pages: Item[] = [
       ['/', 'Dashboard'],
       ['/market', 'Market'],
+      ['/manual-trading', 'Manual Trading'],
+      ['/backtesting', 'Backtesting'],
       ['/orders', 'Orders'],
       ['/trades', 'Trades'],
       ['/strategies', 'Strategies'],

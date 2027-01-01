@@ -9,7 +9,7 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from 'lightweight-charts'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type PointerEvent, type Ref } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCurrentAccount } from '../accounts'
 import { api, unwrap } from '../api/client'
@@ -23,6 +23,8 @@ import { MarketPill } from '../components/StatusPills'
 import { Card, Empty, ErrorBox, NeedAccount, Pill, Seg, fmtNum, fmtPct, istDay, shortSymbol, symbolKind, useLoad } from '../components/ui'
 import { loadDayStats, useQuotes, type DayStats } from '../quotes'
 import { useSummary } from '../summary'
+import { currentPriceLine } from './CurrentPriceLine'
+import { PriceRange, moveRange, rangeLabel, type CompleteMeasurement, type Measurement, type PriceAnchor, type RangeTarget } from './PriceRange'
 
 // One watchlist per account: symbol formats differ by broker (Kite has no "-EQ").
 const watchlistKey = (accountId: number) => `autotrade.watchlist.${accountId}`
@@ -155,11 +157,12 @@ function AccountMarket({ account }: { account: Account }) {
   )
 }
 
-type Tf = '1m' | '5m' | '15m' | '1h' | '1D' | '1W'
+export const INTRADAY_TIMEFRAMES = ['1m', '3m', '5m', '10m', '15m', '30m', '1h'] as const
+type Tf = typeof INTRADAY_TIMEFRAMES[number] | '1D' | '1W'
 const TFS: Tf[] = ['1m', '5m', '15m', '1h', '1D', '1W']
 // Minutes per bar (intraday, built from 1-minute candles) and days of history to load.
-const TF_MIN: Partial<Record<Tf, number>> = { '1m': 1, '5m': 5, '15m': 15, '1h': 60 }
-const TF_DAYS: Record<Tf, number> = { '1m': 3, '5m': 7, '15m': 15, '1h': 45, '1D': 365, '1W': 1000 }
+const TF_MIN: Partial<Record<Tf, number>> = { '1m': 1, '3m': 3, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60 }
+const TF_DAYS: Record<Tf, number> = { '1m': 3, '3m': 5, '5m': 7, '10m': 10, '15m': 15, '30m': 30, '1h': 45, '1D': 365, '1W': 1000 }
 
 function SymbolPanel({ account, symbol, ltp, day, onRemove, bbo }: { account: Account; symbol: string; ltp: number | undefined; day: DayStats | null; onRemove?: () => void; bbo?: React.ReactNode }) {
   const navigate = useNavigate()
@@ -255,6 +258,10 @@ function bucket(sec: number, tf: Tf): number {
   return sec < open ? sec - (sec % size) : open + Math.floor((sec - open) / size) * size
 }
 
+export function candleBucket(timestamp: number, tf: Tf): UTCTimestamp {
+  return bucket(Math.floor(timestamp / 1000) + IST_OFFSET, tf) as UTCTimestamp
+}
+
 interface Bar extends CandlestickData<UTCTimestamp> {
   volume: number
 }
@@ -262,18 +269,18 @@ interface Bar extends CandlestickData<UTCTimestamp> {
 // A price the chart can draw: it crashes (blanking the page) on null / NaN.
 const drawable = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 
-function aggregate(candles: Candle[], tf: Tf): Bar[] {
+export function aggregateCandles(candles: Candle[], tf: Tf): Bar[] {
   const out: Bar[] = []
   // Oldest first: the chart's production build doesn't check the order, and out-of-order bars
   // crash it while drawing ("Value is null"). Sorted, the bars below come out in order too.
   const sorted = candles
-    .map((c) => ({ c, sec: Math.floor(new Date(c.time).getTime() / 1000) }))
-    .filter(({ sec }) => Number.isFinite(sec))
-    .sort((a, b) => a.sec - b.sec)
-  for (const { c, sec } of sorted) {
+    .map((c) => ({ c, timestamp: Date.parse(c.time) }))
+    .filter(({ timestamp }) => Number.isFinite(timestamp))
+    .sort((a, b) => a.timestamp - b.timestamp)
+  for (const { c, timestamp } of sorted) {
     if (![c.open, c.high, c.low, c.close].every(drawable)) continue  // e.g. an unfinished candle
     const volume = drawable(c.volume) ? c.volume : 0
-    const t = bucket(sec + IST_OFFSET, tf) as UTCTimestamp
+    const t = candleBucket(timestamp, tf)
     const last = out[out.length - 1]
     if (last && last.time === t) {
       last.high = Math.max(last.high, c.high)
@@ -298,17 +305,75 @@ function sma(bars: Bar[], n: number) {
   return out
 }
 
+export function nextEma9(bar: Pick<Bar, 'high' | 'low'>, previous?: { high: number; low: number }) {
+  if (!previous) return { high: bar.high, low: bar.low }
+  return {
+    high: previous.high + (bar.high - previous.high) * 0.2,
+    low: previous.low + (bar.low - previous.low) * 0.2,
+  }
+}
+
 const UP = '#34d399'
 const DOWN = '#fb7185'
 
-function CandleChart({ accountId, symbol, tf, smas, lastPrice }: { accountId: number; symbol: string; tf: Tf; smas: boolean; lastPrice?: number }) {
+const EMA_HIGH_COLOR = '#fbbf24'
+const EMA_LOW_COLOR = '#7c93ff'
+const compactPrice = new Intl.NumberFormat('en-IN', { useGrouping: false, maximumFractionDigits: 2 })
+const LIVE_RIGHT_MARGIN = 0.1
+
+type MeasureGesture = {
+  pointerId: number
+  x: number
+  y: number
+  from: PriceAnchor
+  dragged: boolean
+  original: Measurement | null
+  edit?: { range: CompleteMeasurement; target: RangeTarget }
+}
+
+export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = false, emaVisibilityKey, compactPriceScale = false, showVolume = true, shortPriceLine = false, lastPrice, quoteAt, onCloseBelowEmaLow, checkCloseRef, liveButtonLabel, measureButtonLabel, tickSize, historicalCandles }: {
+  accountId: number
+  symbol: string
+  tf: Tf
+  smas?: boolean
+  emaHighLow?: boolean
+  emaVisibilityKey?: string
+  compactPriceScale?: boolean
+  showVolume?: boolean
+  shortPriceLine?: boolean
+  lastPrice?: number
+  quoteAt?: number
+  onCloseBelowEmaLow?: (closedAt: number) => void
+  checkCloseRef?: Ref<() => void>
+  liveButtonLabel?: string
+  measureButtonLabel?: string
+  tickSize?: number | null
+  historicalCandles?: Candle[]
+}) {
   const el = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
-  const series = useRef<{ candles: ISeriesApi<'Candlestick'>; volume: ISeriesApi<'Histogram'>; sma20: ISeriesApi<'Line'>; sma50: ISeriesApi<'Line'> } | null>(null)
+  const series = useRef<{ candles: ISeriesApi<'Candlestick'>; volume?: ISeriesApi<'Histogram'>; upper: ISeriesApi<'Line'>; lower: ISeriesApi<'Line'> } | null>(null)
+  const [showEma, setShowEma] = useState(() => {
+    try { return !emaVisibilityKey || localStorage.getItem(emaVisibilityKey) !== 'hidden' }
+    catch { return true }
+  })
+  const [measuring, setMeasuring] = useState(false)
+  const [measurement, setMeasurement] = useState<Measurement | null>(null)
+  const [hoverAnchor, setHoverAnchor] = useState<PriceAnchor | null>(null)
+  const [measureCursor, setMeasureCursor] = useState('crosshair')
+  const priceStep = drawable(tickSize) && tickSize > 0 ? tickSize : undefined
+  const ruler = useRef<PriceRange | null>(null)
+  const gesture = useRef<MeasureGesture | null>(null)
   const lastBar = useRef<Bar | null>(null)
+  const replayCount = useRef(0)
+  const lastCheckedClose = useRef(0)
+  const ema = useRef<{ previous?: { high: number; low: number }; current?: { high: number; low: number } }>({})
   const intraday = TF_MIN[tf] !== undefined
+  const barIntervalSeconds = (TF_MIN[tf] ?? 0) * 60
 
+  const replay = historicalCandles !== undefined
   const candles = useLoad(() => {
+    if (replay) return Promise.resolve(undefined)
     const end = new Date()
     const start = new Date(end.getTime() - TF_DAYS[tf] * 86_400_000)
     return unwrap<Candle[]>(
@@ -316,67 +381,300 @@ function CandleChart({ accountId, symbol, tf, smas, lastPrice }: { accountId: nu
         params: { path: { account_id: accountId }, query: { symbol, resolution: intraday ? '1' : 'D', start: istDay(start), end: istDay(end) } },
       }),
     )
-  }, [symbol, tf])
+  }, [accountId, symbol, tf, replay])
+  const chartCandles = replay ? historicalCandles : candles.data
+
+  function toggleEma() {
+    const visible = !showEma
+    setShowEma(visible)
+    if (emaVisibilityKey) {
+      try { localStorage.setItem(emaVisibilityKey, visible ? 'visible' : 'hidden') }
+      catch { /* The toggle still works for the current chart. */ }
+    }
+  }
 
   useEffect(() => {
     if (!el.current) return
     const c = createChart(el.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#8691a3', fontFamily: 'Geist Mono, ui-monospace, monospace', fontSize: 11 },
+      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#8691a3', fontFamily: compactPriceScale ? 'Arial, sans-serif' : 'Geist Mono, ui-monospace, monospace', fontSize: compactPriceScale ? 10 : 11 },
+      localization: compactPriceScale ? {
+        priceFormatter: compactPrice.format,
+        tickmarksPriceFormatter: (prices: readonly number[]) => prices.map(compactPrice.format),
+      } : undefined,
       grid: { vertLines: { visible: false }, horzLines: { color: '#1a202b' } },
       rightPriceScale: { borderVisible: false },
       timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
       crosshair: { vertLine: { color: '#2a3242' }, horzLine: { color: '#2a3242' } },
     })
-    const candles = c.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN })
-    const volume = c.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false })
-    c.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } })
-    candles.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.24 } })
+    const candles = c.addSeries(CandlestickSeries, {
+      upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN,
+      priceLineVisible: !shortPriceLine,
+    })
+    if (shortPriceLine) candles.attachPrimitive(currentPriceLine(() => {
+      const bar = lastBar.current
+      return bar && { time: bar.time, price: bar.close, color: bar.close >= bar.open ? UP : DOWN }
+    }))
+    const volume = showVolume ? c.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }) : undefined
+    volume?.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } })
+    candles.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: showVolume ? 0.24 : 0.06 } })
     const line = { lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false } as const
-    const sma20 = c.addSeries(LineSeries, { ...line, color: '#fbbf24' })
-    const sma50 = c.addSeries(LineSeries, { ...line, color: '#7c93ff' })
-    series.current = { candles, volume, sma20, sma50 }
+    const upper = c.addSeries(LineSeries, { ...line, color: EMA_HIGH_COLOR })
+    const lower = c.addSeries(LineSeries, { ...line, color: EMA_LOW_COLOR })
+    series.current = { candles, volume, upper, lower }
     chart.current = c
+    replayCount.current = 0
     return () => {
       c.remove()
       chart.current = null
       series.current = null
     }
-  }, [])
+  }, [compactPriceScale, showVolume, shortPriceLine])
+
+  useEffect(() => {
+    const visible = !emaHighLow || showEma
+    series.current?.upper.applyOptions({ visible })
+    series.current?.lower.applyOptions({ visible })
+  }, [emaHighLow, showEma, compactPriceScale, showVolume, shortPriceLine])
+
+  useEffect(() => {
+    const candleSeries = series.current?.candles
+    if (!measuring || !candleSeries) return
+    const primitive = new PriceRange()
+    ruler.current = primitive
+    candleSeries.attachPrimitive(primitive)
+    return () => {
+      ruler.current = null
+      gesture.current = null
+      if (series.current?.candles === candleSeries) candleSeries.detachPrimitive(primitive)
+    }
+  }, [measuring, compactPriceScale, showVolume, shortPriceLine])
+
+  useEffect(() => {
+    const visible = measurement && !measurement.to && hoverAnchor ? { from: measurement.from, to: hoverAnchor } : measurement
+    ruler.current?.setMeasurement(visible, priceStep)
+  }, [measurement, hoverAnchor, priceStep, measuring, compactPriceScale, showVolume, shortPriceLine])
+
+  function priceAnchor(event: PointerEvent<HTMLDivElement>, clamp = false): PriceAnchor | null {
+    const activeChart = chart.current
+    if (!activeChart) return null
+    const { left, top } = event.currentTarget.getBoundingClientRect()
+    const x = event.clientX - left
+    const y = event.clientY - top
+    const scale = activeChart.timeScale()
+    const width = scale.width()
+    const height = activeChart.panes()[0]?.getHeight() ?? 0
+    if (!width || !height || (!clamp && (x < 0 || y < 0 || x >= width || y >= height))) return null
+    const logical = scale.coordinateToLogical(Math.max(0, Math.min(x, width - 1)))
+    const price = series.current?.candles.coordinateToPrice(Math.max(0, Math.min(y, height - 1)))
+    if (logical === null || !drawable(price)) return null
+    const step = priceStep ?? 0.01
+    const level = Number((Math.round(price / step) * step).toFixed(8))
+    return level > 0 ? { logical, price: level } : null
+  }
+
+  function startMeasure(event: PointerEvent<HTMLDivElement>) {
+    if (!measureButtonLabel || (!measuring && !event.shiftKey) || event.button !== 0 || gesture.current) return
+    if (!(event.target instanceof Element) || !event.target.closest('.candle-surface, .candle-measure-surface')) return
+    const from = priceAnchor(event)
+    if (!from) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.focus({ preventScroll: true })
+    setMeasuring(true)
+    const target = event.shiftKey ? null : hitRange(event)
+    const edit = target && measurement?.to ? { range: { from: measurement.from, to: measurement.to }, target } : undefined
+    gesture.current = {
+      pointerId: event.pointerId, x: event.clientX, y: event.clientY, from, dragged: false,
+      original: measurement, edit,
+    }
+    if (edit) setMeasureCursor('grabbing')
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+
+  function hitRange(event: PointerEvent<HTMLDivElement>) {
+    if (!measurement?.to) return null
+    const { left, top } = event.currentTarget.getBoundingClientRect()
+    return ruler.current?.hitTestRange(event.clientX - left, event.clientY - top) ?? null
+  }
+
+  function updateMeasurement(current: MeasureGesture, to: PriceAnchor) {
+    const { edit, from } = current
+    setMeasurement(edit ? moveRange(edit.range, edit.target, from, to, priceStep ?? 0.01) : { from, to })
+  }
+
+  function moveMeasure(event: PointerEvent<HTMLDivElement>) {
+    const current = gesture.current
+    if (!current) {
+      if (!measuring) return
+      if (measurement && !measurement.to) setHoverAnchor(priceAnchor(event))
+      setMeasureCursor(!event.shiftKey && hitRange(event) ? 'grab' : 'crosshair')
+      return
+    }
+    if (event.pointerId !== current.pointerId) return
+    if (!current.dragged && Math.hypot(event.clientX - current.x, event.clientY - current.y) < 4) return
+    const to = priceAnchor(event, true)
+    if (!to) return
+    current.dragged = true
+    updateMeasurement(current, to)
+  }
+
+  function finishMeasure(event: PointerEvent<HTMLDivElement>) {
+    const current = gesture.current
+    if (!current || event.pointerId !== current.pointerId) return
+    gesture.current = null
+    setHoverAnchor(null)
+    setMeasureCursor(current.edit ? 'grab' : 'crosshair')
+    const to = priceAnchor(event, true)
+    if (!to) return
+    const dragged = current.dragged || Math.hypot(event.clientX - current.x, event.clientY - current.y) >= 4
+    if (dragged) updateMeasurement(current, to)
+    else if (!current.edit) setMeasurement((previous) => previous && !previous.to ? { from: previous.from, to } : { from: to })
+  }
+
+  function cancelMeasureGesture() {
+    if (gesture.current?.dragged) setMeasurement(gesture.current.original)
+    gesture.current = null
+    setHoverAnchor(null)
+    setMeasureCursor('crosshair')
+  }
+
+  function clearMeasure() {
+    cancelMeasureGesture()
+    setMeasurement(null)
+    setMeasuring(false)
+  }
 
   useEffect(() => {
     const s = series.current
-    if (!s || !candles.data) return
-    const bars = aggregate(candles.data, tf)
-    s.candles.setData(bars)
-    s.volume.setData(bars.map((b) => ({ time: b.time, value: b.volume, color: b.close >= b.open ? 'rgba(52,211,153,0.35)' : 'rgba(251,113,133,0.35)' })))
-    s.sma20.setData(smas ? sma(bars, 20) : [])
-    s.sma50.setData(smas ? sma(bars, 50) : [])
-    lastBar.current = bars.at(-1) ?? null
+    if (!s || !chartCandles) return
+    const bars = aggregateCandles(chartCandles, tf)
     const ts = chart.current?.timeScale()
-    if (ts && bars.length) ts.setVisibleLogicalRange({ from: Math.max(0, bars.length - 120), to: bars.length + 2 })
-  }, [candles.data, tf, smas])
+    const previousCount = replayCount.current
+    const previousRange = replay && previousCount ? ts?.getVisibleLogicalRange() : null
+    s.candles.setData(bars)
+    s.volume?.setData(bars.map((b) => ({ time: b.time, value: b.volume, color: b.close >= b.open ? 'rgba(52,211,153,0.35)' : 'rgba(251,113,133,0.35)' })))
+    if (emaHighLow) {
+      ema.current = {}
+      const high = []
+      const low = []
+      for (const bar of bars) {
+        const value = nextEma9(bar, ema.current.current)
+        ema.current = { previous: ema.current.current, current: value }
+        high.push({ time: bar.time, value: value.high })
+        low.push({ time: bar.time, value: value.low })
+      }
+      s.upper.setData(high)
+      s.lower.setData(low)
+    } else {
+      s.upper.setData(smas ? sma(bars, 20) : [])
+      s.lower.setData(smas ? sma(bars, 50) : [])
+    }
+    lastBar.current = bars.at(-1) ?? null
+    if (ts && bars.length) {
+      if (replay && previousRange && bars.length >= previousCount) {
+        const advance = previousRange.to >= previousCount - 1 ? bars.length - previousCount : 0
+        ts.setVisibleLogicalRange({ from: previousRange.from + advance, to: previousRange.to + advance })
+      } else {
+        ts.setVisibleLogicalRange({ from: Math.max(0, bars.length - 120), to: bars.length + 2 })
+      }
+    }
+    if (replay) replayCount.current = bars.length
+  }, [chartCandles, replay, tf, smas, emaHighLow, compactPriceScale, showVolume, shortPriceLine])
+
+  const liveHistory = emaHighLow ? candles.data : undefined
+  const checkCandleClose = useCallback(() => {
+    const bar = lastBar.current
+    const low = ema.current.current?.low
+    if (!onCloseBelowEmaLow || !bar || low === undefined) return
+    const closedAt = (bar.time - IST_OFFSET + barIntervalSeconds) * 1000
+    if (closedAt <= lastCheckedClose.current || closedAt > Date.now()) return
+    lastCheckedClose.current = closedAt
+    if (bar.close < low) onCloseBelowEmaLow(closedAt)
+  }, [onCloseBelowEmaLow, barIntervalSeconds])
+  useImperativeHandle(checkCloseRef, () => checkCandleClose, [checkCandleClose])
+
+  useEffect(() => {
+    if (!onCloseBelowEmaLow) return
+    // A quiet book may have no tick at the start of the next minute.
+    const timer = window.setInterval(checkCandleClose, 250)
+    return () => window.clearInterval(timer)
+  }, [checkCandleClose, onCloseBelowEmaLow])
 
   // Move the last bar with live ticks (intraday timeframes).
   useEffect(() => {
     const s = series.current
     if (!drawable(lastPrice) || !intraday || !s) return
-    const t = bucket(Math.floor(Date.now() / 1000) + IST_OFFSET, tf) as UTCTimestamp
+    const t = candleBucket(quoteAt ?? Date.now(), tf)
     const last = lastBar.current
     if (last && last.time > t) return
+    if (last && last.time < t) checkCandleClose()
     const bar: Bar =
       last && last.time === t
         ? { ...last, high: Math.max(last.high, lastPrice), low: Math.min(last.low, lastPrice), close: lastPrice }
         : { time: t, open: lastPrice, high: lastPrice, low: lastPrice, close: lastPrice, volume: 0 }
+    if (emaHighLow) {
+      // Recalculate a forming candle from the preceding bar, regardless of tick count.
+      const previous = last?.time === t ? ema.current.previous : ema.current.current
+      const value = nextEma9(bar, previous)
+      ema.current = { previous, current: value }
+      s.upper.update({ time: t, value: value.high })
+      s.lower.update({ time: t, value: value.low })
+    }
     s.candles.update(bar)
     lastBar.current = bar
-  }, [lastPrice, tf, intraday])
+  }, [lastPrice, quoteAt, tf, intraday, emaHighLow, liveHistory, compactPriceScale, showVolume, shortPriceLine, checkCandleClose])
 
   return (
     <>
-      <ErrorBox error={candles.error} />
-      {candles.data?.length === 0 && <div className="small muted" style={{ padding: '8px 0' }}>No candles for this range.</div>}
-      <div className="candles" ref={el} />
+      <ErrorBox error={replay ? null : candles.error} />
+      {chartCandles?.length === 0 && <div className="small muted" style={{ padding: '8px 0' }}>No candles for this range.</div>}
+      <div className="candles" tabIndex={measureButtonLabel ? -1 : undefined} onPointerDownCapture={startMeasure}
+        onPointerMove={moveMeasure} onPointerUp={finishMeasure} onPointerLeave={() => setHoverAnchor(null)}
+        onPointerCancel={cancelMeasureGesture} onLostPointerCapture={cancelMeasureGesture}
+        onKeyDown={(event) => {
+          if (!measuring) return
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); clearMeasure() }
+          if (event.key === ' ' && event.target === event.currentTarget) event.preventDefault()
+        }}>
+        <div className="candle-surface" ref={el} />
+        {measuring && <div className="candle-measure-surface" aria-hidden="true" style={{ cursor: measureCursor }} />}
+        {(liveButtonLabel || emaHighLow || measureButtonLabel) && (
+          <div className="candle-overlay">
+            {liveButtonLabel && (
+              <button className="candle-live-button primary sm" type="button" aria-label={liveButtonLabel}
+                title="Jump to the latest candle" onClick={() => {
+                  const scale = chart.current?.timeScale()
+                  if (scale) scale.applyOptions({ rightOffsetPixels: scale.width() * LIVE_RIGHT_MARGIN })
+                }}>
+                {replay ? 'Latest' : 'Live'}
+              </button>
+            )}
+            {emaHighLow && <button type="button" className="candle-live-button sm" aria-label="Show EMA 9 High and Low"
+              aria-pressed={showEma} title={showEma ? 'Hide EMA 9 High and Low' : 'Show EMA 9 High and Low'} onClick={toggleEma}>EMA 9</button>}
+            {emaHighLow && showEma && (
+              <ul className="candle-ema-legend" aria-label="Chart indicators">
+                <li><i style={{ background: EMA_HIGH_COLOR }} />EMA 9 High</li>
+                <li><i style={{ background: EMA_LOW_COLOR }} />EMA 9 Low</li>
+              </ul>
+            )}
+            {measureButtonLabel && (
+              <button type="button" className={`candle-live-button sm${measuring ? ' primary' : ''}`}
+                aria-label={measureButtonLabel} aria-pressed={measuring} title="Measure prices (Shift-click on chart)"
+                onClick={() => { if (measuring) clearMeasure(); else setMeasuring(true) }}>
+                Measure
+              </button>
+            )}
+            {measuring && (
+              <span className={measurement?.to ? 'candle-measure-announcement' : 'candle-ema-legend'} aria-live="polite">
+                {!measurement ? 'Drag between two prices' : !measurement.to
+                  ? `${fmtNum(measurement.from.price)} · Select the ending price`
+                  : `${fmtNum(measurement.from.price)} → ${fmtNum(measurement.to.price)} · ${rangeLabel(measurement.from, measurement.to, priceStep)}`}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
     </>
   )
 }

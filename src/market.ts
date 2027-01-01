@@ -50,3 +50,10 @@ export function isIstWeekday(now: Date = new Date()): boolean {
 export function minutesToIstMidnight(now: Date = new Date()): number {
   return 24 * 60 - istParts(now).minutes
 }
+
+export function optionSide(symbol: string): 'CE' | 'PE' | null {
+  const suffix = /\d(CE|PE)$/.exec(symbol)
+  if (suffix) return suffix[1] === 'CE' ? 'CE' : 'PE'
+  const arrow = /^(?:NFO|BFO|MCXFO):[A-Z0-9&_-]+?\d{2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2}([CP])\d+(?:\.\d+)?$/.exec(symbol)
+  return arrow ? (arrow[1] === 'C' ? 'CE' : 'PE') : null
+}

@@ -16,7 +16,7 @@ interface Summary {
   accountId: number | null
   funds: Loaded<Funds>
   orders: Loaded<Order[]>
-  positions: Loaded<Position[]>
+  positions: Omit<Loaded<Position[]>, 'setData'>
   trades: Loaded<OpenTrades>
   /** Trades closed today (IST). */
   closedToday: Loaded<ClosedTrades>
@@ -33,7 +33,16 @@ export function SummaryProvider({ children }: { children: ReactNode }) {
   const none = <T,>() => Promise.resolve(undefined as T)
   const funds = useLoad(() => (accountId ? unwrap<Funds>(api.GET('/api/accounts/{account_id}/funds', path)) : none<Funds>()), [accountId])
   const orders = useLoad(() => (accountId ? unwrap(api.GET('/api/accounts/{account_id}/orders', path)) : none<Order[]>()), [accountId])
-  const positions = useLoad(() => (accountId ? unwrap(api.GET('/api/accounts/{account_id}/positions', path)) : none<Position[]>()), [accountId])
+  const positionSnapshot = useLoad(async () => ({
+    accountId,
+    positions: accountId ? await unwrap(api.GET('/api/accounts/{account_id}/positions', path)) : undefined,
+  }), [accountId])
+  const positions = {
+    data: positionSnapshot.data?.accountId === accountId ? positionSnapshot.data.positions : undefined,
+    error: positionSnapshot.error,
+    loading: positionSnapshot.loading,
+    reload: positionSnapshot.reload,
+  }
   const trades = useLoad(
     () => (accountId ? unwrap<OpenTrades>(api.GET('/api/trades/open', { params: { query: { account_id: accountId } } })) : none<OpenTrades>()),
     [accountId],
