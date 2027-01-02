@@ -4,10 +4,11 @@ import { CandlestickSeries, HistogramSeries, type IPrimitivePaneRenderer, type I
 import { CandleChart } from './Market'
 import { PriceRange } from './PriceRange'
 
-const { getCandles, applyTimeScaleOptions, ruler, priceLine, addChartSeries, applyScaleOptions, applySeriesOptions, candleX } = vi.hoisted(() => ({
+const { getCandles, applyTimeScaleOptions, ruler, priceLine, addChartSeries, applyScaleOptions, applySeriesOptions, candleX, closeData, closeUpdate } = vi.hoisted(() => ({
   getCandles: vi.fn(), applyTimeScaleOptions: vi.fn(),
   addChartSeries: vi.fn(), applyScaleOptions: vi.fn(),
   applySeriesOptions: vi.fn(), candleX: { current: 250 },
+  closeData: vi.fn(), closeUpdate: vi.fn(),
   ruler: { current: null as PriceRange | null },
   priceLine: { current: null as ISeriesPrimitive | null },
 }))
@@ -25,8 +26,9 @@ vi.mock('lightweight-charts', () => ({
     const fakeChart = {
       addSeries: (definition: unknown, options: unknown) => {
         addChartSeries(definition, options)
+        const isEmaClose = (options as { color?: string })?.color === '#ffffff'
         return {
-          priceScale, setData: vi.fn(), update: vi.fn(), applyOptions: applySeriesOptions,
+          priceScale, setData: isEmaClose ? closeData : vi.fn(), update: isEmaClose ? closeUpdate : vi.fn(), applyOptions: applySeriesOptions,
           coordinateToPrice: (y: number) => 200 - y, priceToCoordinate: (price: number) => 200 - price,
           attachPrimitive: (primitive: ISeriesPrimitive) => {
             if (primitive instanceof PriceRange) ruler.current = primitive
@@ -77,6 +79,27 @@ it('draws the current price line only between the latest candle and the right sc
   expect(context.stroke).toHaveBeenCalledTimes(1)
 })
 
+it('draws the white EMA 9 from closes and updates the forming candle from the previous EMA', async () => {
+  closeData.mockClear()
+  closeUpdate.mockClear()
+  getCandles.mockResolvedValue([
+    { time: '2027-01-04T09:58:00+05:30', open: 100, high: 109, low: 99, close: 105, volume: 1 },
+    { time: '2027-01-04T09:59:00+05:30', open: 106, high: 127, low: 103, close: 120, volume: 1 },
+  ])
+  const props = { accountId: 1, symbol: 'NFO:TESTCE', tf: '1m' as const, ema9: true }
+  const { rerender } = render(<CandleChart {...props} />)
+  await act(async () => { await Promise.resolve() })
+  expect(screen.getByText('EMA 9 Close')).toBeVisible()
+  expect(closeData).toHaveBeenLastCalledWith([
+    expect.objectContaining({ value: 105 }), expect.objectContaining({ value: 108 }),
+  ])
+  const quoteAt = Date.parse('2027-01-04T09:59:30+05:30')
+  rerender(<CandleChart {...props} lastPrice={125} quoteAt={quoteAt} />)
+  expect(closeUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ value: 109 }))
+  rerender(<CandleChart {...props} lastPrice={130} quoteAt={quoteAt + 1} />)
+  expect(closeUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ value: 110 }))
+})
+
 it('reports a below-EMA close once the minute ends, including when the next tick has not arrived', async () => {
   vi.useFakeTimers()
   try {
@@ -87,16 +110,17 @@ it('reports a below-EMA close once the minute ends, including when the next tick
     ])
     const below = vi.fn()
     const props = {
-      accountId: 1, symbol: 'NFO:TESTCE', tf: '1m' as const, emaHighLow: true, onCloseBelowEmaLow: below,
+      accountId: 1, symbol: 'NFO:TESTCE', tf: '1m' as const, ema9: true, onCloseBelowEmaLow: below,
     }
     const { rerender } = render(<CandleChart {...props} lastPrice={100} quoteAt={tickAt} />)
     await act(async () => { await Promise.resolve() })
 
-    const showEma = screen.getByRole('button', { name: 'Show EMA 9 High and Low' })
+    const showEma = screen.getByRole('button', { name: 'Show EMA 9 lines' })
     expect(showEma).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(showEma)
     expect(showEma).toHaveAttribute('aria-pressed', 'false')
     expect(screen.queryByText('EMA 9 High')).not.toBeInTheDocument()
+    expect(screen.queryByText('EMA 9 Close')).not.toBeInTheDocument()
     expect(applySeriesOptions).toHaveBeenLastCalledWith({ visible: false })
 
     // An intrabar dip does not deactivate if the close recovers.
@@ -121,7 +145,7 @@ it('reports a below-EMA close once the minute ends, including when the next tick
 it('shows Live in the chart overlay and leaves 10 percent of the plot width on the right', async () => {
   getCandles.mockResolvedValue([])
   const { container } = render(
-    <CandleChart accountId={1} symbol="NFO:TESTCE" tf="1m" emaHighLow liveButtonLabel="Live CE chart" />,
+    <CandleChart accountId={1} symbol="NFO:TESTCE" tf="1m" ema9 liveButtonLabel="Live CE chart" />,
   )
 
   await screen.findByText('No candles for this range.')

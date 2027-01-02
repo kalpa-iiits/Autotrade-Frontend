@@ -305,11 +305,14 @@ function sma(bars: Bar[], n: number) {
   return out
 }
 
-export function nextEma9(bar: Pick<Bar, 'high' | 'low'>, previous?: { high: number; low: number }) {
-  if (!previous) return { high: bar.high, low: bar.low }
+type Ema9 = Pick<Bar, 'high' | 'low' | 'close'>
+
+export function nextEma9(bar: Ema9, previous?: Ema9): Ema9 {
+  if (!previous) return { high: bar.high, low: bar.low, close: bar.close }
   return {
     high: previous.high + (bar.high - previous.high) * 0.2,
     low: previous.low + (bar.low - previous.low) * 0.2,
+    close: previous.close + (bar.close - previous.close) * 0.2,
   }
 }
 
@@ -318,6 +321,7 @@ const DOWN = '#fb7185'
 
 const EMA_HIGH_COLOR = '#fbbf24'
 const EMA_LOW_COLOR = '#7c93ff'
+const EMA_CLOSE_COLOR = '#ffffff'
 const compactPrice = new Intl.NumberFormat('en-IN', { useGrouping: false, maximumFractionDigits: 2 })
 const LIVE_RIGHT_MARGIN = 0.1
 
@@ -331,12 +335,12 @@ type MeasureGesture = {
   edit?: { range: CompleteMeasurement; target: RangeTarget }
 }
 
-export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = false, emaVisibilityKey, compactPriceScale = false, showVolume = true, shortPriceLine = false, lastPrice, quoteAt, onCloseBelowEmaLow, checkCloseRef, liveButtonLabel, measureButtonLabel, tickSize, historicalCandles }: {
+export function CandleChart({ accountId, symbol, tf, smas = false, ema9 = false, emaVisibilityKey, compactPriceScale = false, showVolume = true, shortPriceLine = false, lastPrice, quoteAt, onCloseBelowEmaLow, checkCloseRef, liveButtonLabel, measureButtonLabel, tickSize, historicalCandles }: {
   accountId: number
   symbol: string
   tf: Tf
   smas?: boolean
-  emaHighLow?: boolean
+  ema9?: boolean
   emaVisibilityKey?: string
   compactPriceScale?: boolean
   showVolume?: boolean
@@ -352,7 +356,13 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
 }) {
   const el = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
-  const series = useRef<{ candles: ISeriesApi<'Candlestick'>; volume?: ISeriesApi<'Histogram'>; upper: ISeriesApi<'Line'>; lower: ISeriesApi<'Line'> } | null>(null)
+  const series = useRef<{
+    candles: ISeriesApi<'Candlestick'>
+    volume?: ISeriesApi<'Histogram'>
+    upper: ISeriesApi<'Line'>
+    lower: ISeriesApi<'Line'>
+    emaClose?: ISeriesApi<'Line'>
+  } | null>(null)
   const [showEma, setShowEma] = useState(() => {
     try { return !emaVisibilityKey || localStorage.getItem(emaVisibilityKey) !== 'hidden' }
     catch { return true }
@@ -367,7 +377,7 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
   const lastBar = useRef<Bar | null>(null)
   const replayCount = useRef(0)
   const lastCheckedClose = useRef(0)
-  const ema = useRef<{ previous?: { high: number; low: number }; current?: { high: number; low: number } }>({})
+  const ema = useRef<{ previous?: Ema9; current?: Ema9 }>({})
   const intraday = TF_MIN[tf] !== undefined
   const barIntervalSeconds = (TF_MIN[tf] ?? 0) * 60
 
@@ -421,7 +431,8 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
     const line = { lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false } as const
     const upper = c.addSeries(LineSeries, { ...line, color: EMA_HIGH_COLOR })
     const lower = c.addSeries(LineSeries, { ...line, color: EMA_LOW_COLOR })
-    series.current = { candles, volume, upper, lower }
+    const emaClose = ema9 ? c.addSeries(LineSeries, { ...line, color: EMA_CLOSE_COLOR }) : undefined
+    series.current = { candles, volume, upper, lower, emaClose }
     chart.current = c
     replayCount.current = 0
     return () => {
@@ -429,13 +440,14 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
       chart.current = null
       series.current = null
     }
-  }, [compactPriceScale, showVolume, shortPriceLine])
+  }, [compactPriceScale, showVolume, shortPriceLine, ema9])
 
   useEffect(() => {
-    const visible = !emaHighLow || showEma
+    const visible = !ema9 || showEma
     series.current?.upper.applyOptions({ visible })
     series.current?.lower.applyOptions({ visible })
-  }, [emaHighLow, showEma, compactPriceScale, showVolume, shortPriceLine])
+    series.current?.emaClose?.applyOptions({ visible })
+  }, [ema9, showEma, compactPriceScale, showVolume, shortPriceLine])
 
   useEffect(() => {
     const candleSeries = series.current?.candles
@@ -448,12 +460,12 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
       gesture.current = null
       if (series.current?.candles === candleSeries) candleSeries.detachPrimitive(primitive)
     }
-  }, [measuring, compactPriceScale, showVolume, shortPriceLine])
+  }, [measuring, compactPriceScale, showVolume, shortPriceLine, ema9])
 
   useEffect(() => {
     const visible = measurement && !measurement.to && hoverAnchor ? { from: measurement.from, to: hoverAnchor } : measurement
     ruler.current?.setMeasurement(visible, priceStep)
-  }, [measurement, hoverAnchor, priceStep, measuring, compactPriceScale, showVolume, shortPriceLine])
+  }, [measurement, hoverAnchor, priceStep, measuring, compactPriceScale, showVolume, shortPriceLine, ema9])
 
   function priceAnchor(event: PointerEvent<HTMLDivElement>, clamp = false): PriceAnchor | null {
     const activeChart = chart.current
@@ -554,18 +566,21 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
     const previousRange = replay && previousCount ? ts?.getVisibleLogicalRange() : null
     s.candles.setData(bars)
     s.volume?.setData(bars.map((b) => ({ time: b.time, value: b.volume, color: b.close >= b.open ? 'rgba(52,211,153,0.35)' : 'rgba(251,113,133,0.35)' })))
-    if (emaHighLow) {
+    if (ema9) {
       ema.current = {}
       const high = []
       const low = []
+      const close = []
       for (const bar of bars) {
         const value = nextEma9(bar, ema.current.current)
         ema.current = { previous: ema.current.current, current: value }
         high.push({ time: bar.time, value: value.high })
         low.push({ time: bar.time, value: value.low })
+        close.push({ time: bar.time, value: value.close })
       }
       s.upper.setData(high)
       s.lower.setData(low)
+      s.emaClose?.setData(close)
     } else {
       s.upper.setData(smas ? sma(bars, 20) : [])
       s.lower.setData(smas ? sma(bars, 50) : [])
@@ -580,9 +595,9 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
       }
     }
     if (replay) replayCount.current = bars.length
-  }, [chartCandles, replay, tf, smas, emaHighLow, compactPriceScale, showVolume, shortPriceLine])
+  }, [chartCandles, replay, tf, smas, ema9, compactPriceScale, showVolume, shortPriceLine])
 
-  const liveHistory = emaHighLow ? candles.data : undefined
+  const liveHistory = ema9 ? candles.data : undefined
   const checkCandleClose = useCallback(() => {
     const bar = lastBar.current
     const low = ema.current.current?.low
@@ -613,17 +628,18 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
       last && last.time === t
         ? { ...last, high: Math.max(last.high, lastPrice), low: Math.min(last.low, lastPrice), close: lastPrice }
         : { time: t, open: lastPrice, high: lastPrice, low: lastPrice, close: lastPrice, volume: 0 }
-    if (emaHighLow) {
+    if (ema9) {
       // Recalculate a forming candle from the preceding bar, regardless of tick count.
       const previous = last?.time === t ? ema.current.previous : ema.current.current
       const value = nextEma9(bar, previous)
       ema.current = { previous, current: value }
       s.upper.update({ time: t, value: value.high })
       s.lower.update({ time: t, value: value.low })
+      s.emaClose?.update({ time: t, value: value.close })
     }
     s.candles.update(bar)
     lastBar.current = bar
-  }, [lastPrice, quoteAt, tf, intraday, emaHighLow, liveHistory, compactPriceScale, showVolume, shortPriceLine, checkCandleClose])
+  }, [lastPrice, quoteAt, tf, intraday, ema9, liveHistory, compactPriceScale, showVolume, shortPriceLine, checkCandleClose])
 
   return (
     <>
@@ -639,7 +655,7 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
         }}>
         <div className="candle-surface" ref={el} />
         {measuring && <div className="candle-measure-surface" aria-hidden="true" style={{ cursor: measureCursor }} />}
-        {(liveButtonLabel || emaHighLow || measureButtonLabel) && (
+        {(liveButtonLabel || ema9 || measureButtonLabel) && (
           <div className="candle-overlay">
             {liveButtonLabel && (
               <button className="candle-live-button primary sm" type="button" aria-label={liveButtonLabel}
@@ -650,12 +666,13 @@ export function CandleChart({ accountId, symbol, tf, smas = false, emaHighLow = 
                 {replay ? 'Latest' : 'Live'}
               </button>
             )}
-            {emaHighLow && <button type="button" className="candle-live-button sm" aria-label="Show EMA 9 High and Low"
-              aria-pressed={showEma} title={showEma ? 'Hide EMA 9 High and Low' : 'Show EMA 9 High and Low'} onClick={toggleEma}>EMA 9</button>}
-            {emaHighLow && showEma && (
+            {ema9 && <button type="button" className="candle-live-button sm" aria-label="Show EMA 9 lines"
+              aria-pressed={showEma} title={showEma ? 'Hide EMA 9 lines' : 'Show EMA 9 lines'} onClick={toggleEma}>EMA 9</button>}
+            {ema9 && showEma && (
               <ul className="candle-ema-legend" aria-label="Chart indicators">
                 <li><i style={{ background: EMA_HIGH_COLOR }} />EMA 9 High</li>
                 <li><i style={{ background: EMA_LOW_COLOR }} />EMA 9 Low</li>
+                <li><i style={{ background: EMA_CLOSE_COLOR }} />EMA 9 Close</li>
               </ul>
             )}
             {measureButtonLabel && (

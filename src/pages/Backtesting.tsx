@@ -269,7 +269,7 @@ function ReplayChart({ accountId, selection, warmup, session }: { accountId: num
             title={fullscreenLabel} onClick={() => void toggleFullscreen()}><Icon name={fullscreen ? 'minimize' : 'maximize'} size={16} /></button>
         </div>
       </div>
-      <CandleChart key={`${chartVersion}:${timeframe}`} accountId={accountId} symbol={symbol} tf={timeframe} emaHighLow compactPriceScale showVolume={false} shortPriceLine
+      <CandleChart key={`${chartVersion}:${timeframe}`} accountId={accountId} symbol={symbol} tf={timeframe} ema9 compactPriceScale showVolume={false} shortPriceLine
         emaVisibilityKey="autotrade.backtesting.ema"
         historicalCandles={shown} liveButtonLabel="Latest replay candle" measureButtonLabel="Measure replay prices" tickSize={priceSpec?.tick_size} />
       <div id="replay-risk" hidden={!riskDraft}>

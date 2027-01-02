@@ -13,9 +13,9 @@ vi.mock('../components/InstrumentInput', () => ({ InstrumentInput: ({ value, onC
 ) }))
 vi.mock('./Market', async (importOriginal) => ({
   ...await importOriginal<typeof import('./Market')>(),
-  CandleChart: ({ historicalCandles, emaHighLow, showVolume, tf }: { historicalCandles: Candle[]; emaHighLow: boolean; showVolume: boolean; tf: string }) => (
+  CandleChart: ({ historicalCandles, ema9, showVolume, tf }: { historicalCandles: Candle[]; ema9: boolean; showVolume: boolean; tf: string }) => (
     <div aria-label="Replay chart" role="img" data-timeframe={tf}>
-      {emaHighLow && 'EMA 9 High / Low'}{showVolume ? ' with volume' : ''}
+      {ema9 && 'EMA 9 High / Low / Close'}{showVolume ? ' with volume' : ''}
       <span>{historicalCandles.map((candle) => candle.time).join(', ')}</span>
     </div>
   ),
@@ -55,7 +55,7 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByLabelText('Replay date')).not.toBeInTheDocument()
   expect(screen.getByRole('img', { name: 'Replay chart' })).toBe(chart)
-  expect(chart).toHaveTextContent('EMA 9 High / Low')
+  expect(chart).toHaveTextContent('EMA 9 High / Low / Close')
   expect(chart).not.toHaveTextContent('with volume')
   expect(chart).toHaveTextContent(opening)
   expect(chart).not.toHaveTextContent(next)

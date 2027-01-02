@@ -59,15 +59,15 @@ vi.mock('../quotes', () => ({
   }),
 }))
 vi.mock('./Market', () => ({
-  CandleChart: ({ symbol, emaHighLow, liveButtonLabel, onCloseBelowEmaLow, checkCloseRef }: {
-    symbol: string; emaHighLow: boolean; liveButtonLabel?: string
+  CandleChart: ({ symbol, ema9, liveButtonLabel, onCloseBelowEmaLow, checkCloseRef }: {
+    symbol: string; ema9: boolean; liveButtonLabel?: string
     onCloseBelowEmaLow: (closedAt: number) => void; checkCloseRef: Ref<() => void>
   }) => {
     useImperativeHandle(checkCloseRef, () => () => {}, [])
     candleCloses.set(symbol, onCloseBelowEmaLow)
     return (
       <div data-testid={symbol}>
-        {emaHighLow ? 'High and low EMAs' : 'Missing EMAs'}
+        {ema9 ? 'High, low, and close EMAs' : 'Missing EMAs'}
         {liveButtonLabel && <button aria-label={liveButtonLabel} onClick={() => scrollToLive(symbol)}>Live</button>}
       </div>
     )
@@ -104,8 +104,8 @@ it('requires activation for each fullscreen Buy and blocks a stale BBO', async (
   localStorage.setItem('autotrade.manual.1.CE', ce)
   render(<ManualTrading />)
 
-  expect(screen.getByTestId(pe)).toHaveTextContent('High and low EMAs')
-  expect(screen.getByTestId(ce)).toHaveTextContent('High and low EMAs')
+  expect(screen.getByTestId(pe)).toHaveTextContent('High, low, and close EMAs')
+  expect(screen.getByTestId(ce)).toHaveTextContent('High, low, and close EMAs')
   fireEvent.click(screen.getByRole('button', { name: 'Live PE chart' }))
   expect(scrollToLive).toHaveBeenCalledExactlyOnceWith(pe)
   const buyCe = await screen.findByRole('button', { name: 'Trigger Buy CE · 65 units' })

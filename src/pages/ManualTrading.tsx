@@ -563,7 +563,7 @@ function TradeChart({ accountId, accountLabel, side, symbol, prepared, exitLabel
           </button>
         </div>
       </div>
-      <CandleChart accountId={accountId} symbol={symbol} tf="1m" emaHighLow compactPriceScale showVolume={false} shortPriceLine
+      <CandleChart accountId={accountId} symbol={symbol} tf="1m" ema9 compactPriceScale showVolume={false} shortPriceLine
         emaVisibilityKey={`autotrade.manual.ema.${accountId}.${side}`}
         lastPrice={streaming ? quote?.ltp : undefined} quoteAt={quote?.at}
         onCloseBelowEmaLow={onCloseBelowEmaLow} checkCloseRef={checkCandleClose}
